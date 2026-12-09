@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Gold Innovation · Panel administrativo (MVP)
 
-## Getting Started
+Panel para gestionar la mano de obra en oro (recepciones, compromisos, pedidos, entregas y saldos en gramos) y las ventas a mayoristas de Gold Innovation. Demostración con datos ficticios; no está lista para producción.
 
-First, run the development server:
+- Contexto y reglas: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md)
+- Decisiones aprobadas: [DECISIONS.md](DECISIONS.md)
+- Estado por fase: [PROGRESS.md](PROGRESS.md)
+
+## Requisitos
+
+- Node.js 22 o superior
+- npm 10 o superior
+
+## Instalación y ejecución
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install                 # instala dependencias y genera el cliente de Prisma
+cp .env.example .env        # base de datos SQLite local (dev.db)
+npm run demo:setup          # crea las tablas y carga los datos ficticios
+npm run dev                 # abre http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Para una versión optimizada: `npm run build && npm start`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`npm run demo:setup` se puede repetir: no duplica datos ni borra los existentes.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Empezar la demo desde cero
 
-## Learn More
+Detenga la aplicación, borre el archivo `dev.db` y vuelva a ejecutar `npm run demo:setup`. Esto elimina todos los datos de esa base local; no lo haga con datos reales.
 
-To learn more about Next.js, take a look at the following resources:
+## Pruebas
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm test                    # pruebas unitarias de reglas (Vitest)
+npm run typecheck           # tipos de TypeScript
+npm run test:e2e            # recorridos en navegador (Playwright), usa su propia base e2e.db
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Para los recorridos instale el navegador una vez con `npx playwright install chromium`, o indique uno existente con `CHROME_PATH=/ruta/a/chrome`.
 
-## Deploy on Vercel
+## Estructura
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+prisma/              esquema, migraciones y datos semilla
+src/domain/          reglas de negocio puras (gramos, clientes) con sus pruebas
+src/server/          acceso a datos (solo servidor)
+src/app/             pantallas y acciones de servidor
+src/components/      componentes de interfaz y navegación
+e2e/                 recorridos de Playwright y capturas
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Pasar a PostgreSQL
+
+Cambie `provider` en `prisma/schema.prisma` a `postgresql`, use el adaptador `@prisma/adapter-pg` en `src/lib/db.ts`, ponga la URL en `DATABASE_URL` y ejecute `npx prisma migrate dev`.
+
+## Seguridad
+
+La demo local no tiene inicio de sesión. Antes de publicarla en Internet hay que activar autenticación y verificar el rol en cada acción del servidor (DECISIONS.md, D-07). Use solo datos ficticios en demos públicas.

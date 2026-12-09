@@ -1,69 +1,103 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { BUSINESS_LINES, type BusinessLine } from "@/domain/clients";
+import { clientStats, recentClients } from "@/server/clients";
+import { formatDate, formatInt } from "@/lib/format";
+import { Badge, EmptyState, LinkButton, PageHeader, Panel, Skeleton } from "@/components/ui";
 
-export default function Home() {
+export default function InicioPage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <>
+      <PageHeader
+        title="Inicio"
+        subtitle="Resumen de la operación. Los indicadores se calculan con los datos guardados."
+        actions={
+          <>
+            <LinkButton href="/clientes/nuevo">Nuevo cliente</LinkButton>
+            <QuickSoon label="Nueva recepción" phase={2} />
+            <QuickSoon label="Nuevo pedido" phase={3} />
+            <QuickSoon label="Nueva entrega" phase={3} />
+          </>
+        }
+      />
+      <Suspense fallback={<Panel><Skeleton rows={3} /></Panel>}>
+        <Indicadores />
+      </Suspense>
+    </>
+  );
+}
+
+function QuickSoon({ label, phase }: { label: string; phase: number }) {
+  return (
+    <span
+      aria-disabled="true"
+      title={`Disponible en la Fase ${phase}`}
+      className="inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-md border border-borde bg-superficie px-4 text-sm text-texto-2"
+    >
+      {label} <span className="text-[11px]">Fase {phase}</span>
+    </span>
+  );
+}
+
+async function Indicadores() {
+  await connection();
+  const [s, recientes] = await Promise.all([clientStats(), recentClients(5)]);
+  const tiles = [
+    { label: "Clientes activos", value: s.activos, href: "/clientes" },
+    { label: "Mano de obra", value: s.manoDeObra, href: "/clientes?linea=MANO_DE_OBRA" },
+    { label: "Mayoristas", value: s.mayoristas, href: "/clientes?linea=MAYORISTA" },
+    { label: "En ambas líneas", value: s.ambas, href: "/clientes" },
+  ];
+  return (
+    <>
+      <section aria-label="Clientes" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-borde bg-borde md:grid-cols-4">
+        {tiles.map((t) => (
+          <Link key={t.label} href={t.href} className="bg-superficie px-5 py-4 hover:bg-fondo">
+            <span className="block text-[13px] text-texto-2">{t.label}</span>
+            <span className="cifra mt-1 block text-[28px] font-semibold">{formatInt(t.value)}</span>
+          </Link>
+        ))}
+      </section>
+
+      <div className="flex flex-wrap items-start gap-6">
+        <Panel title="Cuenta en gramos (mano de obra)" className="flex-[3_1_420px]">
+          <div className="grid grid-cols-2 gap-px border-b border-borde bg-borde sm:grid-cols-4">
+            {["Oro puro recibido", "Joyería comprometida", "Entregado", "Saldo pendiente"].map((l) => (
+              <div key={l} className="bg-superficie px-5 py-4">
+                <span className="block text-[13px] text-texto-2">{l}</span>
+                <span className="mt-1 block text-lg text-texto-2">Sin datos</span>
+              </div>
+            ))}
+          </div>
+          <EmptyState title="Se activa con las recepciones">
+            En la Fase 2 estos indicadores se calcularán desde el libro de movimientos en gramos. No se muestran cifras inventadas.
+          </EmptyState>
+        </Panel>
+
+        <Panel title="Clientes recientes" className="flex-[2_1_300px]" actions={<Link href="/clientes" className="text-sm text-oro-profundo hover:underline">Ver todos</Link>}>
+          {recientes.length === 0 ? (
+            <EmptyState title="Aún no hay clientes" action={<LinkButton href="/clientes/nuevo">Crear cliente</LinkButton>} />
+          ) : (
+            <ul>
+              {recientes.map((c) => (
+                <li key={c.id} className="border-b border-borde-suave last:border-0">
+                  <Link href={`/clientes/${c.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-fondo">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{c.name}</span>
+                      <span className="text-[13px] text-texto-2">{c.code} · desde {formatDate(c.createdAt)}</span>
+                    </span>
+                    <Badge tone={c.businessLine === "AMBOS" ? "oro" : c.businessLine === "MAYORISTA" ? "info" : "neutro"}>
+                      {BUSINESS_LINES[c.businessLine as BusinessLine]}
+                    </Badge>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+      <p className="text-[13px] text-texto-2">Los saldos mayoristas en COP tendrán su propia sección (Fase 5) y nunca se suman a los gramos.</p>
+    </>
   );
 }

@@ -1,0 +1,29 @@
+# Decisiones del proyecto
+
+Registro de decisiones aprobadas por el responsable (Simon Gonzalez). Las hipótesis sin confirmar por Gold Innovation se marcan como **provisionales**.
+
+| Id | Fecha | Decisión | Estado |
+| --- | --- | --- | --- |
+| D-01 | 09/12/2026 | Identidad visual: negro #0B0A0D y dorado champán #D1C297 del logo; oro profundo #7A6430 para botones y enlaces sobre claro; área de trabajo marfil #FAF8F3. Tipos: Cormorant Garamond (títulos) e Inter (contenido). Todo el texto cumple WCAG AA. | Aprobada |
+| D-02 | 09/12/2026 | Stack: Next.js + TypeScript, Tailwind CSS, Prisma con SQLite para la demo (migrable a PostgreSQL), decimal.js, Vitest y Playwright. | Aprobada |
+| D-03 | 09/12/2026 | Alcance de la demo: guion de la sección 9 del documento maestro, datos ficticios, comprobante de entrega no fiscal, mayorista mínimo (precio por pieza en COP, pagos parciales, sin IVA ni crédito). | Aprobada |
+| D-04 | 09/12/2026 | Cada entrega lleva el desglose de piezas: tipo, referencia, cantidad y peso por pieza. El total entregado es la suma de las líneas. | Aprobada |
+| D-05 | 09/12/2026 | Formato de gramos: se guardan 6 decimales; se muestra 1 decimal como mínimo y más solo si el valor los tiene, hasta 3 (75,0 g; 38,5 g; 99,36 g). | Aprobada |
+| D-06 | 09/12/2026 | Compromiso = gramos puros × 1,38. Se guarda versionado en Configuración y se muestra como simulación. | **Provisional** (pendiente Gold Innovation) |
+| D-07 | 09/12/2026 | Sin inicio de sesión mientras la demo corra solo en local. Se activa antes de publicarla en Internet. | Aprobada (plan de Fase 1) |
+| D-08 | 09/12/2026 | Componentes de interfaz propios con Tailwind en lugar de shadcn/ui: el registro de shadcn no fue accesible desde el entorno de desarrollo. Mismo enfoque (componentes accesibles y tematizados); se puede migrar después. | Técnica |
+| D-09 | 09/12/2026 | El prototipo anterior (panel de proveedores en horas) no se reutiliza. | Aprobada |
+| D-10 | 09/12/2026 | Clientes: se archivan, nunca se borran. Identificación única. Teléfono guardado con indicativo (57 para celulares colombianos) para usar en wa.me. | Técnica |
+
+## Preguntas abiertas para Gold Innovation
+
+1. ¿El 38 % se aplica a gramos puros o al peso bruto? ¿Es fijo?
+2. ¿En qué ley se entrega la joyería?
+3. ¿Cómo se cuentan piedras, broches y mermas?
+4. ¿Saldo acumulado por cliente o por lote? ¿Anticipos o sobreentregas?
+5. ¿La entrega de mano de obra tiene cobro? ¿Qué documento fiscal usan?
+6. Precisión de las balanzas (0,01 g o 0,001 g).
+7. Usuarios y permisos.
+8. Modalidad comercial mayorista (por pieza, por gramo, crédito, consignación, IVA).
+9. Datos comerciales para el comprobante: razón social, NIT, dirección, teléfono, formato de papel.
+10. ¿Se pesa cada pieza por separado o el grupo de piezas iguales?

@@ -1,0 +1,76 @@
+// Esquema de datos de Gold Innovation (Fase 1: clientes, usuarios y configuración).
+// SQLite para la demo; el mismo esquema migra a PostgreSQL cambiando el proveedor.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Cliente de Gold Innovation. Una misma persona o empresa puede ser de mano de obra,
+/// mayorista o ambas; sus saldos en gramos y en dinero se llevan por separado.
+model Client {
+  id             String    @id @default(cuid())
+  code           String    @unique // consecutivo legible, p. ej. CL-0001
+  name           String // nombre o razón social
+  idType         String    @default("NIT") // NIT, CC, CE, PAS
+  idNumber       String    @unique
+  phone          String? // teléfono / WhatsApp, normalizado a dígitos con indicativo
+  email          String?
+  address        String?
+  city           String?
+  businessLine   String    @default("MANO_DE_OBRA") // MANO_DE_OBRA | MAYORISTA | AMBOS
+  status         String    @default("ACTIVO") // ACTIVO | ARCHIVADO
+  notes          String?
+  archivedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  createdBy      User?     @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  createdById    String?
+
+  @@index([name])
+  @@index([phone])
+  @@index([status])
+}
+
+/// Usuarios internos. Roles propuestos: ADMIN y OPERADOR.
+model User {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  role           String   @default("OPERADOR") // ADMIN | OPERADOR
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  clientsCreated Client[] @relation("ClientCreatedBy")
+  auditEntries   AuditLog[]
+}
+
+/// Configuración versionada: un cambio crea una versión nueva, nunca edita la anterior.
+/// Así cada recepción futura podrá guardar la versión de la regla que usó.
+model Setting {
+  id        String   @id @default(cuid())
+  key       String
+  version   Int
+  value     String // JSON
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([key, version])
+}
+
+/// Trazabilidad de cambios.
+model AuditLog {
+  id         String   @id @default(cuid())
+  entity     String
+  entityId   String
+  action     String // CREAR | EDITAR | ARCHIVAR | RESTAURAR
+  detail     String? // JSON con los cambios
+  user       User?    @relation(fields: [userId], references: [id])
+  userId     String?
+  createdAt  DateTime @default(now())
+
+  @@index([entity, entityId])
+}

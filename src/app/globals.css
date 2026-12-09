@@ -1,26 +1,51 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Tokens de marca de Gold Innovation (aprobados en la Fase 0).
+   Contraste medido: texto 16,8:1; texto-secundario 5,5:1; oro-profundo 5,4:1 sobre fondo. */
+@theme {
+  --color-marca: #0b0a0d;
+  --color-marca-2: #1c1914;
+  --color-oro: #d1c297;
+  --color-oro-claro: #eddea7;
+  --color-oro-profundo: #7a6430;
+  --color-oro-profundo-hover: #5e4c22;
+  --color-fondo: #faf8f3;
+  --color-superficie: #ffffff;
+  --color-texto: #1a1712;
+  --color-texto-2: #6b645a;
+  --color-texto-lateral: #a8a29a;
+  --color-borde: #e6e0d4;
+  --color-borde-suave: #efeae0;
+  --color-exito: #1f6b45;
+  --color-exito-fondo: #e7f2ec;
+  --color-aviso: #9a6700;
+  --color-aviso-texto: #6b4a00;
+  --color-aviso-fondo: #fbf3e0;
+  --color-error: #b42318;
+  --color-error-fondo: #fdecea;
+  --color-info: #1d5fa8;
+  --color-info-fondo: #e8f0fa;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-cormorant), Georgia, serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-fondo);
+  color: var(--color-texto);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 15px;
+}
+
+.cifra {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-oro-profundo);
+  outline-offset: 2px;
 }
