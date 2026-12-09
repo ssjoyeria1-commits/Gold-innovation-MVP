@@ -177,3 +177,51 @@ describe("pedidos", () => {
     expect(c.status).toBe("CANCELADO");
   });
 });
+
+describe("comprobantes", () => {
+  it("cada entrega confirmada emite su comprobante CE con el contenido congelado", async () => {
+    const { getDocument, ensureDocument } = await import("./documents");
+    const d = await confirmDelivery({ ...header(), lines: [line(cat.Anillo, "40", { reference: "AN-1" })] });
+    const doc = await db.deliveryDocument.findUniqueOrThrow({ where: { deliveryId: d.id } });
+    expect(doc.number).toBe("CE-000001");
+    const full = (await getDocument(doc.id))!;
+    expect(full.intact).toBe(true);
+    expect(full.snapshot.totales).toMatchObject({ grams: "40", balanceBefore: "103.5", balanceAfter: "63.5", labor: "1600000", pieces: 1 });
+    expect(full.snapshot.lineas[0]).toMatchObject({ categoryName: "Anillo", reference: "AN-1", rateSource: "MANUAL" });
+    expect(full.snapshot.empresa.nit).toBe("Pendiente de confirmar");
+    // Reemitir no crea otro ni cambia el consecutivo.
+    expect((await ensureDocument(d.id)).id).toBe(doc.id);
+    expect(await db.deliveryDocument.count()).toBe(1);
+  });
+
+  it("reimprimir, descargar o compartir no cambia el saldo ni el documento, aunque cambien cliente y tarifas", async () => {
+    const { getDocument, recordDocumentEvent } = await import("./documents");
+    const { renderDocumentPdf } = await import("./pdf");
+    const d = await confirmDelivery({ ...header(), lines: [{ categoryId: cat.Anillo, quantity: "2", weighMode: "TOTAL", grams: "90" }] });
+    const doc = await db.deliveryDocument.findUniqueOrThrow({ where: { deliveryId: d.id } });
+    const before = (await getDocument(doc.id))!;
+    await db.client.update({ where: { id: clientId }, data: { name: "Nombre cambiado" } });
+    await updateRate(cat.Anillo, { ratePerGram: "50000", minGrams: "80", maxGrams: "150" }, userId);
+    for (const a of ["IMPRIMIR", "PDF", "WHATSAPP", "IMPRIMIR"] as const) await recordDocumentEvent(doc.id, a);
+    const pdf = await renderDocumentPdf(before.snapshot, { paper: "CARTA" });
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    const after = (await getDocument(doc.id))!;
+    expect(after.snapshot).toEqual(before.snapshot);
+    expect(after.snapshot.cliente.name).toBe("Cliente de prueba");
+    expect(after.snapshot.lineas[0].rateApplied).toBe("45000");
+    expect(after.number).toBe(before.number);
+    expect((await ledgerBalance(clientId)).toString()).toBe("13.5");
+    expect(after.events.map((e) => e.action)).toEqual(["EMITIR", "IMPRIMIR", "PDF", "WHATSAPP", "IMPRIMIR"]);
+  });
+
+  it("el comprobante lista los pedidos asociados con lo que falta", async () => {
+    const { getDocument } = await import("./documents");
+    const o = await createOrder({ clientId, userId, items: [{ categoryId: cat.Anillo, quantity: "4", estimatedGrams: "20" }] });
+    const item = (await getOrder(o.id))!.items[0];
+    const d = await confirmDelivery({ ...header(), lines: [{ categoryId: cat.Anillo, orderItemId: item.id, quantity: "3", weighMode: "POR_PIEZA", grams: "5", manualRate: "45000" }] });
+    const doc = await db.deliveryDocument.findUniqueOrThrow({ where: { deliveryId: d.id } });
+    const s = (await getDocument(doc.id))!.snapshot;
+    expect(s.lineas[0].orderNumber).toBe(o.number);
+    expect(s.pedidos).toEqual([{ number: o.number, status: "ENTREGADO_PARCIAL", items: [{ categoryName: "Anillo", reference: null, quantity: 4, delivered: 3, pending: 1 }] }]);
+  });
+});

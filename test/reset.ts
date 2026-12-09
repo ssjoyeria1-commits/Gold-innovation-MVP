@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 export async function resetDb() {
   await db.gramLedger.deleteMany({ where: { reversesId: { not: null } } });
   await db.gramLedger.deleteMany();
+  await db.deliveryDocument.deleteMany();
   await db.deliveryItem.deleteMany();
   await db.delivery.deleteMany();
   await db.orderItem.deleteMany();

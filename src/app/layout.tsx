@@ -14,10 +14,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-CO" className={`${inter.variable} ${cormorant.variable} h-full antialiased`}>
-      <body className="min-h-full bg-fondo">
+      <body className="min-h-full bg-fondo print:bg-white">
         <div className="flex min-h-screen flex-col lg:flex-row">
-          <Sidebar />
-          <main className="mx-auto flex w-full max-w-[1200px] min-w-0 flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10">
+          <div className="contents print:hidden">
+            <Sidebar />
+          </div>
+          <main className="mx-auto flex w-full max-w-[1200px] min-w-0 flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10 print:max-w-none print:p-0">
             {children}
           </main>
         </div>

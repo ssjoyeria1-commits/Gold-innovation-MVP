@@ -55,7 +55,7 @@ const headerSchema = z.object({
 const OPEN = ["PENDIENTE", "EN_PRODUCCION", "LISTO", "ENTREGADO_PARCIAL"];
 
 /** Piezas y gramos entregados por ítem de pedido (solo entregas vigentes). */
-async function deliveredByItem(itemIds: string[], tx: Tx | typeof db = db) {
+export async function deliveredByItem(itemIds: string[], tx: Tx | typeof db = db) {
   if (itemIds.length === 0) return new Map<string, { qty: number; grams: Decimal }>();
   const rows = await tx.deliveryItem.findMany({
     where: { orderItemId: { in: itemIds }, delivery: { status: "CONFIRMADA" } },

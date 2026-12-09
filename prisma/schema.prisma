@@ -248,6 +248,7 @@ model Delivery {
   reversalReason String?
   createdAt      DateTime  @default(now())
   items          DeliveryItem[]
+  document       DeliveryDocument?
 
   @@index([clientId, status])
 }
@@ -276,4 +277,16 @@ model DeliveryItem {
   orderItemId  String?
 
   @@unique([deliveryId, line])
+}
+
+/// Comprobante de entrega (no fiscal). Guarda una copia inmutable de lo emitido para reproducirlo igual.
+model DeliveryDocument {
+  id          String   @id @default(cuid())
+  number      String   @unique // CE-000001, consecutivo interno
+  delivery    Delivery @relation(fields: [deliveryId], references: [id])
+  deliveryId  String   @unique // un comprobante por entrega
+  issuedAt    DateTime @default(now())
+  snapshot    String // JSON con empresa, cliente, piezas, pedidos, saldos y mano de obra tal como se emitieron
+  checksum    String // sha256 del snapshot: comprueba que no cambió
+  createdAt   DateTime @default(now())
 }

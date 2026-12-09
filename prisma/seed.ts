@@ -8,6 +8,7 @@ import { PrismaClient } from "../src/generated/prisma/client";
 import { computeLines, receiptDate, receiptNumber } from "../src/domain/receipts";
 import { computeDelivery, deliveryNumber, orderNumber } from "../src/domain/deliveries";
 import { DEFAULT_LABOR_TABLE, LABOR_RANGE } from "../src/domain/labor";
+import { issueDocumentInTx } from "../src/server/document-issue";
 
 const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }) });
 
@@ -170,7 +171,12 @@ async function main() {
     }
   }
 
-  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios, ${await db.goldReceipt.count()} recepciones, ${await db.laborCategory.count()} categorías, ${await db.order.count()} pedidos, ${await db.delivery.count()} entregas.`);
+  // Comprobante de cada entrega que aún no lo tenga (mismo proceso que al confirmar).
+  for (const d of await db.delivery.findMany({ where: { document: null }, orderBy: { createdAt: "asc" } })) {
+    await db.$transaction((tx) => issueDocumentInTx(tx, d.id));
+  }
+
+  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios, ${await db.goldReceipt.count()} recepciones, ${await db.laborCategory.count()} categorías, ${await db.order.count()} pedidos, ${await db.delivery.count()} entregas, ${await db.deliveryDocument.count()} comprobantes.`);
 }
 
 main().finally(() => db.$disconnect());

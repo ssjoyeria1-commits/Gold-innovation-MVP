@@ -62,6 +62,21 @@ Pruebas ejecutadas (09/12/2026):
 
 Criterio de salida de la Fase 3: cumplido.
 
-## Fase 4 propuesta: comprobantes de entrega
+## Fase 4: comprobantes de entrega (terminada el 09/12/2026)
 
-Comprobante de entrega con logo y datos de Gold Innovation, número consecutivo, desglose de piezas, gramos, saldo antes y después, mano de obra por línea y total; vista para imprimir, PDF y enlace para compartir por WhatsApp; reimpresión idéntica; pestaña de documentos en la ficha del cliente.
+Implementado:
+- Modelo `DeliveryDocument` con consecutivo CE-000001, copia inmutable del contenido y huella sha256 (D-19). Se emite al confirmar cada entrega; las entregas anteriores se emiten desde la semilla o con el botón "Emitir comprobante".
+- Vista previa con la marca (logo, datos de la empresa pendientes de confirmar, cliente, piezas, pedidos asociados con lo que falta, saldo anterior y restante, mano de obra por línea y total, notas de regla provisional y de documento no fiscal, firmas).
+- Impresión con hoja A4 o carta (la interfaz se oculta al imprimir); PDF descargable generado en el servidor; WhatsApp con enlace wa.me y texto prellenado; "Compartir PDF" con Web Share donde el navegador lo permite (D-20).
+- Historial del documento (emitido, impreso, PDF, WhatsApp, compartido). Sección Documentos, pestaña Documentos en la ficha del cliente y acceso desde cada entrega.
+
+Pruebas ejecutadas (09/12/2026):
+- `npm test`: 83 pruebas pasan, 8 nuevas: consecutivo, huella que detecta cambios, teléfono y enlace de WhatsApp, emisión automática e idempotente, reimpresión sin cambios aunque cambien cliente y tarifas (saldo intacto), pedidos asociados con piezas faltantes, PDF válido.
+- `npm run test:e2e`: 21 recorridos pasan, 3 nuevos (entrega → comprobante; imprimir, descargar PDF y WhatsApp sin cambiar el saldo ni el consecutivo; ficha y vista móvil sin desbordes).
+- `npm run typecheck`, `npx eslint .`, `npm run build`: sin errores.
+
+Criterio de salida de la Fase 4: cumplido.
+
+## Fase 5 propuesta: mayoristas
+
+Catálogo de productos con precio por pieza en COP, ventas a clientes mayoristas o de ambas líneas, entregas de la venta, pagos parciales (abonos) y saldo por cobrar en COP, separado por completo de la cuenta en gramos.

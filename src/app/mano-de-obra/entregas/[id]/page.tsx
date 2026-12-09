@@ -8,9 +8,10 @@ import { formatCOP, WEIGH_MODES, type WeighMode } from "@/domain/deliveries";
 import { deliveryLedger, getDelivery } from "@/server/deliveries";
 import { userOptions } from "@/server/options";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { Badge, DataRow, LinkButton, Notice, PageHeader, Panel, Skeleton, StatTile } from "@/components/ui";
+import { Badge, btn, DataRow, LinkButton, Notice, PageHeader, Panel, Skeleton, StatTile } from "@/components/ui";
 import { ReasonForm } from "@/components/reason-form";
 import { reverseDeliveryAction } from "../actions";
+import { issueDocumentAction } from "@/app/documentos/actions";
 import { DELIVERY_STATUS, deliveryTone, type DeliveryStatus } from "../status";
 
 export const metadata: Metadata = { title: "Entrega" };
@@ -44,10 +45,26 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
             <Badge tone={deliveryTone[status]}>{DELIVERY_STATUS[status]}</Badge>
           </span>
         }
-        actions={<LinkButton href={`/mano-de-obra/entregas/nueva?cliente=${d.clientId}`} variant="secondary">Otra entrega para este cliente</LinkButton>}
+        actions={
+          <>
+            {d.document ? (
+              <LinkButton href={`/documentos/${d.document.id}`}>Ver comprobante {d.document.number}</LinkButton>
+            ) : (
+              <form action={issueDocumentAction.bind(null, d.id)}>
+                <button className={btn.primary}>Emitir comprobante</button>
+              </form>
+            )}
+            <LinkButton href={`/mano-de-obra/entregas/nueva?cliente=${d.clientId}`} variant="secondary">Otra entrega para este cliente</LinkButton>
+          </>
+        }
       />
 
-      {sp.confirmada && <Notice tone="exito">Entrega confirmada. El saldo del cliente quedó en {formatGrams(d.balanceAfter.toString())}.</Notice>}
+      {sp.confirmada && (
+        <Notice tone="exito">
+          Entrega confirmada. El saldo del cliente quedó en {formatGrams(d.balanceAfter.toString())}.
+          {d.document && <> Se emitió el comprobante <Link href={`/documentos/${d.document.id}`} className="font-semibold underline">{d.document.number}</Link>.</>}
+        </Notice>
+      )}
       {sp.revertida && <Notice tone="exito">Entrega revertida. Los gramos volvieron al saldo del cliente.</Notice>}
       {reverted && <Notice tone="error" title={`Revertida el ${formatDate(d.reversedAt!)}.`}>Motivo: {d.reversalReason}</Notice>}
       {!d.rateInRange && (

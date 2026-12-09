@@ -16,6 +16,7 @@ import { Badge, btn, EmptyState, LinkButton, Notice, PageHeader, Panel, Skeleton
 import { archiveClientAction } from "../actions";
 import { listOrders, reservedByClient } from "@/server/orders";
 import { listDeliveries } from "@/server/deliveries";
+import { listDocuments } from "@/server/documents";
 import { formatCOP, ORDER_STATUS, type OrderStatus } from "@/domain/deliveries";
 import { orderTone } from "@/app/mano-de-obra/pedidos/status";
 import { DELIVERY_STATUS, deliveryTone, type DeliveryStatus } from "@/app/mano-de-obra/entregas/status";
@@ -28,7 +29,7 @@ const TABS = [
   { id: "recepciones", label: "Recepciones" },
   { id: "pedidos", label: "Pedidos" },
   { id: "entregas", label: "Entregas" },
-  { id: "documentos", label: "Documentos", phase: 4 },
+  { id: "documentos", label: "Documentos" },
   { id: "historial", label: "Historial" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -50,7 +51,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
   const c = await getClient(id);
   if (!c) notFound();
   const tab: TabId = (TABS.find((t) => t.id === sp.tab)?.id ?? "resumen") as TabId;
-  const [history, accounts, receipts, statement, orders, deliveries, reservedMap] = await Promise.all([
+  const [history, accounts, receipts, statement, orders, deliveries, reservedMap, documents] = await Promise.all([
     tab === "historial" ? clientHistory(id) : Promise.resolve([]),
     gramAccounts(id),
     tab === "recepciones" ? listReceipts({ clientId: id }) : Promise.resolve([]),
@@ -58,6 +59,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
     tab === "pedidos" ? listOrders({ clientId: id, status: "TODOS" }) : Promise.resolve([]),
     tab === "entregas" ? listDeliveries({ clientId: id }) : Promise.resolve([]),
     reservedByClient(id),
+    tab === "documentos" ? listDocuments({ clientId: id }) : Promise.resolve([]),
   ]);
   const reserved = reservedMap.get(id) ?? 0;
   const account = accounts.get(id);
@@ -324,7 +326,27 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
           )}
         </Panel>
       )}
-      {tab === "documentos" && <Panel><EmptyState title="Sin documentos">Los comprobantes de entrega aparecerán aquí desde la Fase 4.</EmptyState></Panel>}
+      {tab === "documentos" && (
+        <Panel title="Comprobantes de entrega">
+          {documents.length === 0 ? (
+            <EmptyState title="Sin documentos">Cada entrega confirmada emite su comprobante y aparece aquí.</EmptyState>
+          ) : (
+            <ul>
+              {documents.map((d) => (
+                <li key={d.id} className="border-b border-borde-suave last:border-0">
+                  <Link href={`/documentos/${d.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-fondo">
+                    <span>
+                      <span className="block font-medium">{d.number} · entrega {d.delivery.number}</span>
+                      <span className="text-[13px] text-texto-2">{formatDate(d.issuedAt)} · {d.delivery.totalPieces} piezas · {formatGrams(d.delivery.totalGrams.toString())} · {formatCOP(d.delivery.laborTotal.toString())}</span>
+                    </span>
+                    {d.delivery.status === "REVERTIDA" ? <Badge tone="error">Entrega revertida</Badge> : <Badge tone="exito">Vigente</Badge>}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      )}
 
       {tab === "historial" && (
         <Panel title="Historial">

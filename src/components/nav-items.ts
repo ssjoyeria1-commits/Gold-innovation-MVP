@@ -15,7 +15,7 @@ export const NAV: NavGroup[] = [
   { label: "Mayoristas", items: [{ href: "/mayoristas", label: "Catálogo y ventas", phase: 5 }] },
   {
     items: [
-      { href: "/documentos", label: "Documentos", phase: 4 },
+      { href: "/documentos", label: "Documentos" },
       { href: "/reportes", label: "Reportes", phase: 6 },
       { href: "/configuracion", label: "Configuración" },
     ],

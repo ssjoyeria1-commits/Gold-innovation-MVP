@@ -8,6 +8,7 @@ import { receiptDate } from "@/domain/receipts";
 import { ledgerBalance } from "./ledger";
 import { currentRates } from "./labor";
 import { pendingOrderItems, recomputeOrderStatuses } from "./orders";
+import { issueDocumentInTx } from "./documents";
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 const fix = (d: Decimal) => d.toDecimalPlaces(STORED_DECIMALS, Decimal.ROUND_HALF_UP).toString();
@@ -142,6 +143,8 @@ export async function confirmDelivery(input: DeliveryInput) {
           detail: JSON.stringify({ gramos: fix(r.totalGrams), manoDeObra: r.laborTotal.toString(), enRango: !r.outOfRange }),
         },
       });
+      // El comprobante se emite en la misma transacción: toda entrega confirmada tiene su documento.
+      await issueDocumentInTx(tx, d.id);
       return d;
     });
   } catch (e) {
@@ -192,6 +195,7 @@ export async function getDelivery(id: string) {
     include: {
       client: true,
       responsible: true,
+      document: { select: { id: true, number: true } },
       items: { orderBy: { line: "asc" }, include: { orderItem: { include: { order: { select: { id: true, number: true } } } } } },
     },
   });
