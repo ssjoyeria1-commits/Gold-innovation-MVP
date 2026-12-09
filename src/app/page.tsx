@@ -3,6 +3,10 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { BUSINESS_LINES, type BusinessLine } from "@/domain/clients";
 import { clientStats, recentClients } from "@/server/clients";
+import { gramAccounts, sumAccounts } from "@/server/ledger";
+import { listReceipts } from "@/server/receipts";
+import { formatGrams } from "@/domain/grams";
+import { GramTiles } from "@/components/gram-tiles";
 import { formatDate, formatInt } from "@/lib/format";
 import { Badge, EmptyState, LinkButton, PageHeader, Panel, Skeleton } from "@/components/ui";
 
@@ -15,7 +19,7 @@ export default function InicioPage() {
         actions={
           <>
             <LinkButton href="/clientes/nuevo">Nuevo cliente</LinkButton>
-            <QuickSoon label="Nueva recepción" phase={2} />
+            <LinkButton href="/mano-de-obra/recepciones/nueva" variant="secondary">Nueva recepción</LinkButton>
             <QuickSoon label="Nuevo pedido" phase={3} />
             <QuickSoon label="Nueva entrega" phase={3} />
           </>
@@ -42,7 +46,9 @@ function QuickSoon({ label, phase }: { label: string; phase: number }) {
 
 async function Indicadores() {
   await connection();
-  const [s, recientes] = await Promise.all([clientStats(), recentClients(5)]);
+  const [s, recientes, accounts, receipts] = await Promise.all([clientStats(), recentClients(5), gramAccounts(), listReceipts({ status: "CONFIRMADA" })]);
+  const total = sumAccounts(accounts.values());
+  const ultimas = receipts.slice(0, 5);
   const tiles = [
     { label: "Clientes activos", value: s.activos, href: "/clientes" },
     { label: "Mano de obra", value: s.manoDeObra, href: "/clientes?linea=MANO_DE_OBRA" },
@@ -60,20 +66,38 @@ async function Indicadores() {
         ))}
       </section>
 
+      <Panel
+            title="Cuenta en gramos (mano de obra)"
+            actions={<span className="text-[13px] text-texto-2">Saldos acumulados a la fecha</span>}
+          >
+            <GramTiles a={total} />
+            <p className="border-t border-borde px-5 py-3 text-[13px]">
+              <Link href="/mano-de-obra/saldos" className="text-oro-profundo hover:underline">Ver saldos por cliente</Link>
+              {total.provisional && <span className="text-aviso-texto"> · Simulación con regla provisional (× 1,38)</span>}
+            </p>
+          </Panel>
       <div className="flex flex-wrap items-start gap-6">
-        <Panel title="Cuenta en gramos (mano de obra)" className="flex-[3_1_420px]">
-          <div className="grid grid-cols-2 gap-px border-b border-borde bg-borde sm:grid-cols-4">
-            {["Oro puro recibido", "Joyería comprometida", "Entregado", "Saldo pendiente"].map((l) => (
-              <div key={l} className="bg-superficie px-5 py-4">
-                <span className="block text-[13px] text-texto-2">{l}</span>
-                <span className="mt-1 block text-lg text-texto-2">Sin datos</span>
-              </div>
-            ))}
-          </div>
-          <EmptyState title="Se activa con las recepciones">
-            En la Fase 2 estos indicadores se calcularán desde el libro de movimientos en gramos. No se muestran cifras inventadas.
-          </EmptyState>
-        </Panel>
+        <div className="flex min-w-0 flex-[3_1_420px] flex-col gap-6">
+          <Panel title="Recepciones recientes" actions={<Link href="/mano-de-obra/recepciones" className="text-sm text-oro-profundo hover:underline">Ver todas</Link>}>
+            {ultimas.length === 0 ? (
+              <EmptyState title="Sin recepciones" action={<LinkButton href="/mano-de-obra/recepciones/nueva">Registrar recepción</LinkButton>} />
+            ) : (
+              <ul>
+                {ultimas.map((r) => (
+                  <li key={r.id} className="border-b border-borde-suave last:border-0">
+                    <Link href={`/mano-de-obra/recepciones/${r.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-fondo">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{r.number} · {r.client.name}</span>
+                        <span className="text-[13px] text-texto-2">{formatDate(r.receivedAt)} · {formatGrams(r.pureGrams.toString())} puros</span>
+                      </span>
+                      <span className="cifra font-semibold">{formatGrams(r.committedGrams.toString())}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
 
         <Panel title="Clientes recientes" className="flex-[2_1_300px]" actions={<Link href="/clientes" className="text-sm text-oro-profundo hover:underline">Ver todos</Link>}>
           {recientes.length === 0 ? (

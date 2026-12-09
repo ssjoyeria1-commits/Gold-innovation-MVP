@@ -30,6 +30,8 @@ model Client {
   updatedAt      DateTime  @updatedAt
   createdBy      User?     @relation("ClientCreatedBy", fields: [createdById], references: [id])
   createdById    String?
+  receipts       GoldReceipt[]
+  ledger         GramLedger[]
 
   @@index([name])
   @@index([phone])
@@ -46,6 +48,8 @@ model User {
   createdAt      DateTime @default(now())
   clientsCreated Client[] @relation("ClientCreatedBy")
   auditEntries   AuditLog[]
+  receipts       GoldReceipt[] @relation("ReceiptResponsible")
+  ledgerEntries  GramLedger[]
 }
 
 /// Configuración versionada: un cambio crea una versión nueva, nunca edita la anterior.
@@ -73,4 +77,80 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([entity, entityId])
+}
+
+/// Recepción de oro (cabecera). Los borradores no afectan saldos.
+/// Al confirmar se congelan la regla, el factor y los totales usados.
+model GoldReceipt {
+  id             String    @id @default(cuid())
+  number         String?   @unique // RC-000001, se asigna al confirmar
+  client         Client    @relation(fields: [clientId], references: [id])
+  clientId       String
+  status         String    @default("BORRADOR") // BORRADOR | CONFIRMADA | REVERTIDA
+  receivedAt     DateTime
+  notes          String?
+  responsible    User?     @relation("ReceiptResponsible", fields: [responsibleId], references: [id])
+  responsibleId  String?
+  ruleKey        String?
+  ruleVersion    Int?
+  factor         Decimal?
+  ruleBase       String?
+  ruleProvisional Boolean?
+  grossGrams     Decimal   @default(0)
+  pureGrams      Decimal   @default(0)
+  committedGrams Decimal   @default(0)
+  idempotencyKey String?   @unique // evita duplicados por doble clic o reintento
+  confirmedAt    DateTime?
+  reversedAt     DateTime?
+  reversalReason String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  items          GoldReceiptItem[]
+  ledger         GramLedger[]
+
+  @@index([clientId, status])
+}
+
+/// Partida de una recepción: se guarda el dato original y su equivalente normalizado.
+model GoldReceiptItem {
+  id             String      @id @default(cuid())
+  receipt        GoldReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  receiptId      String
+  line           Int
+  description    String?
+  grossGrams     Decimal
+  fineness       Decimal // valor tal como se registró
+  finenessUnit   String // MILESIMAS | PORCENTAJE | QUILATES
+  purity         Decimal // 0 < pureza <= 1
+  pureGrams      Decimal
+  committedGrams Decimal
+
+  @@unique([receiptId, line])
+}
+
+/// Libro de movimientos en gramos de joyería: única fuente del saldo.
+/// Positivo = compromiso a favor del cliente; negativo = entrega o reversión.
+/// Los movimientos no se editan ni se borran: se corrigen con reversión o ajuste.
+model GramLedger {
+  id          String       @id @default(cuid())
+  client      Client       @relation(fields: [clientId], references: [id])
+  clientId    String
+  type        String // COMPROMISO | ENTREGA | AJUSTE | REVERSION
+  amount      Decimal
+  sourceType  String // RECEPCION | ENTREGA | AJUSTE
+  sourceId    String
+  receipt     GoldReceipt? @relation(fields: [receiptId], references: [id])
+  receiptId   String?
+  reverses    GramLedger?  @relation("Reversal", fields: [reversesId], references: [id])
+  reversesId  String?      @unique // una reversión por movimiento
+  reversedBy  GramLedger?  @relation("Reversal")
+  reason      String?
+  provisional Boolean      @default(false)
+  occurredAt  DateTime
+  createdAt   DateTime     @default(now())
+  user        User?        @relation(fields: [userId], references: [id])
+  userId      String?
+
+  @@unique([sourceType, sourceId, type]) // un solo compromiso por recepción, una sola reversión
+  @@index([clientId, occurredAt])
 }

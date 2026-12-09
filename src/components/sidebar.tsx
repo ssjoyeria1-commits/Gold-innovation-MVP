@@ -81,7 +81,7 @@ export function Sidebar() {
   return (
     <>
       {/* Escritorio y tablet horizontal */}
-      <nav aria-label="Navegación principal" className="hidden w-64 shrink-0 flex-col gap-6 bg-marca px-4 py-6 lg:flex">
+      <nav aria-label="Navegación principal" className="hidden w-64 shrink-0 flex-col gap-6 bg-marca px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
         <Brand />
         <div className="border-t border-[#2a2620]" />
         <NavList />

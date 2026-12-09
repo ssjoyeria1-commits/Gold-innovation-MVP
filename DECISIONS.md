@@ -13,6 +13,10 @@ Registro de decisiones aprobadas por el responsable (Simon Gonzalez). Las hipót
 | D-07 | 09/12/2026 | Sin inicio de sesión mientras la demo corra solo en local. Se activa antes de publicarla en Internet. | Aprobada (plan de Fase 1) |
 | D-08 | 09/12/2026 | Componentes de interfaz propios con Tailwind en lugar de shadcn/ui: el registro de shadcn no fue accesible desde el entorno de desarrollo. Mismo enfoque (componentes accesibles y tematizados); se puede migrar después. | Técnica |
 | D-09 | 09/12/2026 | El prototipo anterior (panel de proveedores en horas) no se reutiliza. | Aprobada |
+| D-11 | 09/12/2026 | Cada comprobante de entrega incluye el valor de la mano de obra cobrada en COP. Las piezas se eligen por categoría y cada categoría tiene una tarifa por gramo: valor de la línea = peso entregado × tarifa. Las tarifas se configuran y quedan congeladas en cada entrega. Se construye en las fases 3 y 4. | Aprobada (Simon) |
+| D-12 | 09/12/2026 | Recepciones: los borradores no generan movimientos; al confirmar se recalcula con la regla vigente y se congelan regla, versión y factor. La reversión exige motivo y quién autoriza, agrega un movimiento negativo y se bloquea si dejaría el saldo del cliente negativo (en ese caso se usará un ajuste autorizado). | Técnica |
+| D-13 | 09/12/2026 | Los saldos se suman con decimal.js sobre los movimientos, no con SUM de SQLite (que usa coma flotante). Se guardan 6 decimales por movimiento. | Técnica |
+| D-14 | 09/12/2026 | Numeración: recepciones RC-000001 asignada al confirmar (los borradores no consumen número). Clave única por formulario para evitar duplicados por doble clic o reintento. | Técnica |
 | D-10 | 09/12/2026 | Clientes: se archivan, nunca se borran. Identificación única. Teléfono guardado con indicativo (57 para celulares colombianos) para usar en wa.me. | Técnica |
 
 ## Preguntas abiertas para Gold Innovation
@@ -21,7 +25,7 @@ Registro de decisiones aprobadas por el responsable (Simon Gonzalez). Las hipót
 2. ¿En qué ley se entrega la joyería?
 3. ¿Cómo se cuentan piedras, broches y mermas?
 4. ¿Saldo acumulado por cliente o por lote? ¿Anticipos o sobreentregas?
-5. ¿La entrega de mano de obra tiene cobro? ¿Qué documento fiscal usan?
+5. ¿Qué documento fiscal corresponde al cobro de mano de obra y aplica IVA? ¿Cuáles son las categorías y tarifas por gramo?
 6. Precisión de las balanzas (0,01 g o 0,001 g).
 7. Usuarios y permisos.
 8. Modalidad comercial mayorista (por pieza, por gramo, crédito, consignación, IVA).

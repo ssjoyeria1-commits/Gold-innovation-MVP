@@ -5,6 +5,7 @@
 import "dotenv/config";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { computeLines, receiptDate, receiptNumber } from "../src/domain/receipts";
 
 const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }) });
 
@@ -69,7 +70,45 @@ async function main() {
       data: { entity: "Client", entityId: created.id, action: "CREAR", userId: admin.id, detail: JSON.stringify({ origen: "datos semilla" }) },
     });
   }
-  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios.`);
+  // Recepciones confirmadas de ejemplo. Joyería Aurora queda sin recepciones para el guion en vivo.
+  const demoReceipts = [
+    { key: "seed-rc-1", idNumber: "900000002-2", date: "2026-12-01", lines: [
+      { description: "Lingote", grossGrams: "50", fineness: "1000", unit: "MILESIMAS" },
+      { description: "Chatarra 18k", grossGrams: "20", fineness: "750", unit: "MILESIMAS" },
+    ] },
+    { key: "seed-rc-2", idNumber: "900000003-3", date: "2026-12-04", lines: [
+      { description: "Cadenas usadas", grossGrams: "80", fineness: "900", unit: "MILESIMAS" },
+    ] },
+    { key: "seed-rc-3", idNumber: "1000000005", date: "2026-12-06", lines: [
+      { description: "Anillos 14k", grossGrams: "12,4", fineness: "14", unit: "QUILATES" },
+    ] },
+  ];
+  const rule = { factor: "1.38", version: 1 };
+  for (const d of demoReceipts) {
+    if (await db.goldReceipt.findUnique({ where: { idempotencyKey: d.key } })) continue;
+    const client = await db.client.findUnique({ where: { idNumber: d.idNumber } });
+    if (!client) continue;
+    const calc = computeLines(d.lines, rule.factor);
+    const number = receiptNumber((await db.goldReceipt.count({ where: { number: { not: null } } })) + 1);
+    const r = await db.goldReceipt.create({
+      data: {
+        clientId: client.id, status: "CONFIRMADA", number, receivedAt: receiptDate(d.date), responsibleId: admin.id,
+        idempotencyKey: d.key, confirmedAt: receiptDate(d.date), ruleKey: "regla_compromiso", ruleVersion: rule.version,
+        factor: rule.factor, ruleBase: "GRAMOS_PUROS", ruleProvisional: true, notes: "Datos de ejemplo",
+        grossGrams: calc.totals.gross.toString(), pureGrams: calc.totals.pure.toString(), committedGrams: calc.totals.committed.toString(),
+        items: { create: calc.computed.map((l) => ({
+          line: l.line, description: l.description, grossGrams: l.grossGrams.toString(), fineness: l.fineness.toString(),
+          finenessUnit: l.finenessUnit, purity: l.purity.toString(), pureGrams: l.pureGrams.toString(), committedGrams: l.committedGrams.toString(),
+        })) },
+      },
+    });
+    await db.gramLedger.create({
+      data: { clientId: client.id, type: "COMPROMISO", amount: calc.totals.committed.toString(), sourceType: "RECEPCION", sourceId: r.id,
+        receiptId: r.id, provisional: true, occurredAt: r.receivedAt, userId: admin.id },
+    });
+  }
+
+  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios, ${await db.goldReceipt.count()} recepciones.`);
 }
 
 main().finally(() => db.$disconnect());

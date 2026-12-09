@@ -5,6 +5,7 @@ const SECTIONS = [
   ["/clientes", "Clientes"],
   ["/mano-de-obra/recepciones", "Recepciones"],
   ["/mano-de-obra/saldos", "Saldos en gramos"],
+  ["/mano-de-obra/recepciones/nueva", "Nueva recepción"],
   ["/mano-de-obra/pedidos", "Pedidos"],
   ["/mano-de-obra/entregas", "Entregas"],
   ["/mayoristas", "Mayoristas"],
@@ -95,10 +96,10 @@ test("no permite dos clientes con la misma identificación", async ({ page }) =>
   await expect(page.getByLabel("Nombre o razón social")).toHaveValue("Duplicado de Aurora");
 });
 
-test("inicio muestra indicadores calculados y sin cifras inventadas en gramos", async ({ page }) => {
+test("inicio muestra indicadores calculados desde los datos", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: /Clientes activos/ })).toBeVisible();
-  await expect(page.getByText("Se activa con las recepciones")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cuenta en gramos (mano de obra)" })).toBeVisible();
 });
 
 test("capturas en escritorio, tablet y móvil", async ({ page }) => {
