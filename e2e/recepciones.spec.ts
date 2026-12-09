@@ -11,7 +11,9 @@ async function openAurora(page: Page, tab = "") {
 
 async function pendingOf(page: Page) {
   const tile = page.locator("div", { has: page.getByText("Saldo pendiente", { exact: true }) }).last();
-  return (await tile.innerText()).replace("Saldo pendiente", "").trim();
+  const value = tile.locator("span.cifra").first();
+  await expect(value).toBeVisible();
+  return (await value.innerText()).trim();
 }
 
 test.describe.configure({ mode: "serial" });

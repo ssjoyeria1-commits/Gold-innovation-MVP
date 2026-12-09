@@ -32,6 +32,8 @@ model Client {
   createdById    String?
   receipts       GoldReceipt[]
   ledger         GramLedger[]
+  orders         Order[]
+  deliveries     Delivery[]
 
   @@index([name])
   @@index([phone])
@@ -49,6 +51,7 @@ model User {
   clientsCreated Client[] @relation("ClientCreatedBy")
   auditEntries   AuditLog[]
   receipts       GoldReceipt[] @relation("ReceiptResponsible")
+  deliveries     Delivery[]    @relation("DeliveryResponsible")
   ledgerEntries  GramLedger[]
 }
 
@@ -153,4 +156,124 @@ model GramLedger {
 
   @@unique([sourceType, sourceId, type]) // un solo compromiso por recepción, una sola reversión
   @@index([clientId, occurredAt])
+}
+
+/// Categoría de pieza para cobrar mano de obra (Anillo, Candongas, Topos…).
+model LaborCategory {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  rates       LaborRate[]
+  orderItems  OrderItem[]
+  deliveryItems DeliveryItem[]
+}
+
+/// Tarifa versionada: un cambio crea una versión nueva; las entregas guardan la tarifa que usaron.
+model LaborRate {
+  id          String        @id @default(cuid())
+  category    LaborCategory @relation(fields: [categoryId], references: [id])
+  categoryId  String
+  version     Int
+  ratePerGram Decimal // COP por gramo
+  minGrams    Decimal // la tabla solo aplica si la entrega suma entre minGrams y maxGrams
+  maxGrams    Decimal
+  note        String?
+  createdAt   DateTime      @default(now())
+
+  @@unique([categoryId, version])
+}
+
+/// Pedido específico de un cliente. Reserva gramos pero no descuenta el saldo.
+model Order {
+  id           String    @id @default(cuid())
+  number       String    @unique // PE-000001
+  client       Client    @relation(fields: [clientId], references: [id])
+  clientId     String
+  businessLine String    @default("MANO_DE_OBRA")
+  stage        String    @default("PENDIENTE") // etapa manual: PENDIENTE | EN_PRODUCCION | LISTO
+  status       String    @default("PENDIENTE") // PENDIENTE | EN_PRODUCCION | LISTO | ENTREGADO_PARCIAL | ENTREGADO | CANCELADO
+  dueDate      DateTime?
+  notes        String?
+  idempotencyKey String? @unique
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  items        OrderItem[]
+
+  @@index([clientId, status])
+}
+
+model OrderItem {
+  id             String        @id @default(cuid())
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId        String
+  line           Int
+  category       LaborCategory @relation(fields: [categoryId], references: [id])
+  categoryId     String
+  reference      String?
+  description    String?
+  quantity       Int
+  size           String?
+  fineness       String?
+  estimatedGrams Decimal // peso estimado total de la línea
+  notes          String?
+  deliveryItems  DeliveryItem[]
+
+  @@unique([orderId, line])
+}
+
+/// Entrega de joyería al cliente. Descuenta el saldo en una sola transacción.
+model Delivery {
+  id             String    @id @default(cuid())
+  number         String    @unique // EN-000001
+  client         Client    @relation(fields: [clientId], references: [id])
+  clientId       String
+  status         String    @default("CONFIRMADA") // CONFIRMADA | REVERTIDA
+  deliveredAt    DateTime
+  responsible    User?     @relation("DeliveryResponsible", fields: [responsibleId], references: [id])
+  responsibleId  String?
+  notes          String?
+  totalGrams     Decimal
+  totalPieces    Int
+  laborTotal     Decimal // COP
+  balanceBefore  Decimal
+  balanceAfter   Decimal
+  rateInRange    Boolean // true si la tabla de tarifas aplicó (80 a 150 g)
+  idempotencyKey String?   @unique
+  reversedAt     DateTime?
+  reversalReason String?
+  createdAt      DateTime  @default(now())
+  items          DeliveryItem[]
+
+  @@index([clientId, status])
+}
+
+/// Línea de entrega: pieza(s) de una categoría con su peso real y su mano de obra.
+model DeliveryItem {
+  id           String        @id @default(cuid())
+  delivery     Delivery      @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  deliveryId   String
+  line         Int
+  category     LaborCategory @relation(fields: [categoryId], references: [id])
+  categoryId   String
+  categoryName String // copia al momento de entregar
+  reference    String?
+  description  String?
+  quantity     Int
+  weighMode    String // POR_PIEZA | TOTAL
+  unitGrams    Decimal? // si se pesó por pieza
+  totalGrams   Decimal
+  fineness     String?
+  rateApplied  Decimal // COP por gramo usado
+  rateSource   String // TABLA | MANUAL
+  rateVersion  Int?
+  laborAmount  Decimal // COP
+  orderItem    OrderItem?    @relation(fields: [orderItemId], references: [id])
+  orderItemId  String?
+
+  @@unique([deliveryId, line])
 }

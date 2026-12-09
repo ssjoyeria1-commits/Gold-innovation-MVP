@@ -5,6 +5,10 @@ import { BUSINESS_LINES, type BusinessLine } from "@/domain/clients";
 import { clientStats, recentClients } from "@/server/clients";
 import { gramAccounts, sumAccounts } from "@/server/ledger";
 import { listReceipts } from "@/server/receipts";
+import { listDeliveries } from "@/server/deliveries";
+import { reservedByClient } from "@/server/orders";
+import { formatCOP } from "@/domain/deliveries";
+import Decimal from "decimal.js";
 import { formatGrams } from "@/domain/grams";
 import { GramTiles } from "@/components/gram-tiles";
 import { formatDate, formatInt } from "@/lib/format";
@@ -20,8 +24,8 @@ export default function InicioPage() {
           <>
             <LinkButton href="/clientes/nuevo">Nuevo cliente</LinkButton>
             <LinkButton href="/mano-de-obra/recepciones/nueva" variant="secondary">Nueva recepción</LinkButton>
-            <QuickSoon label="Nuevo pedido" phase={3} />
-            <QuickSoon label="Nueva entrega" phase={3} />
+            <LinkButton href="/mano-de-obra/pedidos/nuevo" variant="secondary">Nuevo pedido</LinkButton>
+            <LinkButton href="/mano-de-obra/entregas/nueva" variant="secondary">Nueva entrega</LinkButton>
           </>
         }
       />
@@ -32,21 +36,18 @@ export default function InicioPage() {
   );
 }
 
-function QuickSoon({ label, phase }: { label: string; phase: number }) {
-  return (
-    <span
-      aria-disabled="true"
-      title={`Disponible en la Fase ${phase}`}
-      className="inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-md border border-borde bg-superficie px-4 text-sm text-texto-2"
-    >
-      {label} <span className="text-[11px]">Fase {phase}</span>
-    </span>
-  );
-}
-
 async function Indicadores() {
   await connection();
-  const [s, recientes, accounts, receipts] = await Promise.all([clientStats(), recentClients(5), gramAccounts(), listReceipts({ status: "CONFIRMADA" })]);
+  const [s, recientes, accounts, receipts, deliveries, reservedMap] = await Promise.all([
+    clientStats(),
+    recentClients(5),
+    gramAccounts(),
+    listReceipts({ status: "CONFIRMADA" }),
+    listDeliveries({ status: "CONFIRMADA" }),
+    reservedByClient(),
+  ]);
+  const reserved = [...reservedMap.values()].reduce((x, y) => x.add(y), new Decimal(0));
+  const entregas = deliveries.slice(0, 5);
   const total = sumAccounts(accounts.values());
   const ultimas = receipts.slice(0, 5);
   const tiles = [
@@ -70,7 +71,7 @@ async function Indicadores() {
             title="Cuenta en gramos (mano de obra)"
             actions={<span className="text-[13px] text-texto-2">Saldos acumulados a la fecha</span>}
           >
-            <GramTiles a={total} />
+            <GramTiles a={total} reserved={reserved} />
             <p className="border-t border-borde px-5 py-3 text-[13px]">
               <Link href="/mano-de-obra/saldos" className="text-oro-profundo hover:underline">Ver saldos por cliente</Link>
               {total.provisional && <span className="text-aviso-texto"> · Simulación con regla provisional (× 1,38)</span>}
@@ -91,6 +92,25 @@ async function Indicadores() {
                         <span className="text-[13px] text-texto-2">{formatDate(r.receivedAt)} · {formatGrams(r.pureGrams.toString())} puros</span>
                       </span>
                       <span className="cifra font-semibold">{formatGrams(r.committedGrams.toString())}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Entregas recientes" actions={<Link href="/mano-de-obra/entregas" className="text-sm text-oro-profundo hover:underline">Ver todas</Link>}>
+            {entregas.length === 0 ? (
+              <EmptyState title="Sin entregas" action={<LinkButton href="/mano-de-obra/entregas/nueva">Registrar entrega</LinkButton>} />
+            ) : (
+              <ul>
+                {entregas.map((d) => (
+                  <li key={d.id} className="border-b border-borde-suave last:border-0">
+                    <Link href={`/mano-de-obra/entregas/${d.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-fondo">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{d.number} · {d.client.name}</span>
+                        <span className="text-[13px] text-texto-2">{formatDate(d.deliveredAt)} · {d.totalPieces} piezas · mano de obra {formatCOP(d.laborTotal.toString())}</span>
+                      </span>
+                      <span className="cifra font-semibold">−{formatGrams(d.totalGrams.toString())}</span>
                     </Link>
                   </li>
                 ))}

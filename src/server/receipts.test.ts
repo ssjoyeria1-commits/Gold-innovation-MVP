@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { resetDb } from "../../test/reset";
 import { gramAccounts, ledgerBalance, reconcile } from "./ledger";
 import { confirmReceipt, discardDraft, ReceiptError, reverseReceipt, saveReceipt } from "./receipts";
 
@@ -8,12 +9,7 @@ let clientId: string;
 let userId: string;
 
 beforeEach(async () => {
-  await db.gramLedger.deleteMany({ where: { reversesId: { not: null } } });
-  await db.gramLedger.deleteMany();
-  await db.goldReceipt.deleteMany();
-  await db.auditLog.deleteMany();
-  await db.client.deleteMany();
-  await db.user.deleteMany();
+  await resetDb();
   userId = (await db.user.create({ data: { name: "Prueba", email: "prueba@demo.local", role: "ADMIN" } })).id;
   clientId = (await db.client.create({ data: { code: "CL-9001", name: "Cliente de prueba", idNumber: "TEST-1", businessLine: "AMBOS" } })).id;
 });

@@ -49,3 +49,8 @@ body {
   outline: 2px solid var(--color-oro-profundo);
   outline-offset: 2px;
 }
+
+/* Los fieldset tienen min-width: min-content por defecto y desbordan en móvil. */
+fieldset {
+  min-width: 0;
+}

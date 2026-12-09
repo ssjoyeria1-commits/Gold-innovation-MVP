@@ -14,6 +14,11 @@ import { statusTone } from "@/app/mano-de-obra/recepciones/status";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { Badge, btn, EmptyState, LinkButton, Notice, PageHeader, Panel, Skeleton } from "@/components/ui";
 import { archiveClientAction } from "../actions";
+import { listOrders, reservedByClient } from "@/server/orders";
+import { listDeliveries } from "@/server/deliveries";
+import { formatCOP, ORDER_STATUS, type OrderStatus } from "@/domain/deliveries";
+import { orderTone } from "@/app/mano-de-obra/pedidos/status";
+import { DELIVERY_STATUS, deliveryTone, type DeliveryStatus } from "@/app/mano-de-obra/entregas/status";
 
 export const metadata: Metadata = { title: "Ficha de cliente" };
 
@@ -21,8 +26,8 @@ const TABS = [
   { id: "resumen", label: "Resumen" },
   { id: "movimientos", label: "Cuenta en gramos" },
   { id: "recepciones", label: "Recepciones" },
-  { id: "pedidos", label: "Pedidos", phase: 3 },
-  { id: "entregas", label: "Entregas", phase: 3 },
+  { id: "pedidos", label: "Pedidos" },
+  { id: "entregas", label: "Entregas" },
   { id: "documentos", label: "Documentos", phase: 4 },
   { id: "historial", label: "Historial" },
 ] as const;
@@ -45,12 +50,16 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
   const c = await getClient(id);
   if (!c) notFound();
   const tab: TabId = (TABS.find((t) => t.id === sp.tab)?.id ?? "resumen") as TabId;
-  const [history, accounts, receipts, statement] = await Promise.all([
+  const [history, accounts, receipts, statement, orders, deliveries, reservedMap] = await Promise.all([
     tab === "historial" ? clientHistory(id) : Promise.resolve([]),
     gramAccounts(id),
     tab === "recepciones" ? listReceipts({ clientId: id }) : Promise.resolve([]),
     tab === "movimientos" ? ledgerStatement(id) : Promise.resolve([]),
+    tab === "pedidos" ? listOrders({ clientId: id, status: "TODOS" }) : Promise.resolve([]),
+    tab === "entregas" ? listDeliveries({ clientId: id }) : Promise.resolve([]),
+    reservedByClient(id),
   ]);
+  const reserved = reservedMap.get(id) ?? 0;
   const account = accounts.get(id);
   const line = c.businessLine as BusinessLine;
   const archived = c.status === "ARCHIVADO";
@@ -120,11 +129,18 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
             {hasGold && (
               <Panel
                 title="Cuenta en gramos"
-                actions={!archived && <LinkButton href={`/mano-de-obra/recepciones/nueva?cliente=${c.id}`} variant="secondary" className="min-h-9">Nueva recepción</LinkButton>}
+                actions={
+                  !archived && (
+                    <span className="flex flex-wrap gap-2">
+                      <LinkButton href={`/mano-de-obra/recepciones/nueva?cliente=${c.id}`} variant="secondary" className="min-h-9">Nueva recepción</LinkButton>
+                      {account && account.pending.gt(0) && <LinkButton href={`/mano-de-obra/entregas/nueva?cliente=${c.id}`} className="min-h-9">Nueva entrega</LinkButton>}
+                    </span>
+                  )
+                }
               >
                 {account ? (
                   <>
-                    <GramTiles a={account} compact />
+                    <GramTiles a={account} compact reserved={reserved} />
                     <p className="border-t border-borde px-5 py-3 text-[13px]">
                       <Link href={`/clientes/${c.id}?tab=movimientos`} className="text-oro-profundo hover:underline">Ver movimientos</Link>
                       {account.provisional && <span className="text-aviso-texto"> · Simulación con regla provisional</span>}
@@ -204,7 +220,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
 
       {tab === "movimientos" && (
         <Panel title="Cuenta en gramos: movimientos">
-          {account && <GramTiles a={account} />}
+          {account && <GramTiles a={account} reserved={reserved} />}
           {statement.length === 0 ? (
             <EmptyState title="Sin movimientos">Los movimientos aparecen al confirmar recepciones, entregas o ajustes.</EmptyState>
           ) : (
@@ -238,8 +254,76 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
           {account?.provisional && <p className="border-t border-borde px-5 py-3 text-[13px] text-aviso-texto">Simulación: compromisos calculados con la regla provisional (gramos puros × 1,38).</p>}
         </Panel>
       )}
-      {tab === "pedidos" && <Panel><EmptyState title="Sin pedidos">Los pedidos específicos aparecerán aquí desde la Fase 3.</EmptyState></Panel>}
-      {tab === "entregas" && <Panel><EmptyState title="Sin entregas">Las entregas con su desglose de piezas aparecerán aquí desde la Fase 3.</EmptyState></Panel>}
+      {tab === "pedidos" && (
+        <Panel title="Pedidos" actions={hasGold && !archived && <LinkButton href={`/mano-de-obra/pedidos/nuevo?cliente=${c.id}`} className="min-h-9">Nuevo pedido</LinkButton>}>
+          {orders.length === 0 ? (
+            <EmptyState title="Sin pedidos">{hasGold ? "Los pedidos específicos de este cliente aparecerán aquí." : "Este cliente es solo mayorista."}</EmptyState>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] border-collapse">
+                <thead>
+                  <tr className="text-right text-[13px] text-texto-2">
+                    <th className="px-5 py-3 text-left font-medium">Pedido</th>
+                    <th className="px-3 py-3 font-medium">Avance</th>
+                    <th className="px-3 py-3 font-medium">Estimado</th>
+                    <th className="px-3 py-3 font-medium">Reservado</th>
+                    <th className="px-5 py-3 text-left font-medium">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((o) => (
+                    <tr key={o.id} className="cifra border-t border-borde-suave text-right hover:bg-fondo">
+                      <td className="px-5 py-3 text-left">
+                        <Link href={`/mano-de-obra/pedidos/${o.id}`} className="font-medium hover:text-oro-profundo hover:underline">{o.number}</Link>
+                        <div className="text-xs text-texto-2">{formatDate(o.createdAt)}</div>
+                      </td>
+                      <td className="px-3 py-3">{o.deliveredPieces} / {o.pieces} pza</td>
+                      <td className="px-3 py-3">{formatGrams(o.estimatedGrams)}</td>
+                      <td className="px-3 py-3 font-semibold">{formatGrams(o.reserved)}</td>
+                      <td className="px-5 py-3 text-left"><Badge tone={orderTone[o.status as OrderStatus]}>{ORDER_STATUS[o.status as OrderStatus]}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+      {tab === "entregas" && (
+        <Panel title="Entregas" actions={hasGold && !archived && account && account.pending.gt(0) && <LinkButton href={`/mano-de-obra/entregas/nueva?cliente=${c.id}`} className="min-h-9">Nueva entrega</LinkButton>}>
+          {deliveries.length === 0 ? (
+            <EmptyState title="Sin entregas">{hasGold ? "Las entregas con su desglose de piezas aparecerán aquí." : "Este cliente es solo mayorista."}</EmptyState>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[620px] border-collapse">
+                <thead>
+                  <tr className="text-right text-[13px] text-texto-2">
+                    <th className="px-5 py-3 text-left font-medium">Entrega</th>
+                    <th className="px-3 py-3 font-medium">Piezas</th>
+                    <th className="px-3 py-3 font-medium">Gramos</th>
+                    <th className="px-3 py-3 font-medium">Mano de obra</th>
+                    <th className="px-5 py-3 text-left font-medium">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deliveries.map((d) => (
+                    <tr key={d.id} className="cifra border-t border-borde-suave text-right hover:bg-fondo">
+                      <td className="px-5 py-3 text-left">
+                        <Link href={`/mano-de-obra/entregas/${d.id}`} className="font-medium hover:text-oro-profundo hover:underline">{d.number}</Link>
+                        <div className="text-xs text-texto-2">{formatDate(d.deliveredAt)}</div>
+                      </td>
+                      <td className="px-3 py-3">{d.totalPieces}</td>
+                      <td className={`px-3 py-3 font-semibold ${d.status === "REVERTIDA" ? "text-texto-2 line-through" : ""}`}>{formatGrams(d.totalGrams.toString())}</td>
+                      <td className="px-3 py-3">{formatCOP(d.laborTotal.toString())}</td>
+                      <td className="px-5 py-3 text-left"><Badge tone={deliveryTone[d.status as DeliveryStatus]}>{DELIVERY_STATUS[d.status as DeliveryStatus]}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
       {tab === "documentos" && <Panel><EmptyState title="Sin documentos">Los comprobantes de entrega aparecerán aquí desde la Fase 4.</EmptyState></Panel>}
 
       {tab === "historial" && (

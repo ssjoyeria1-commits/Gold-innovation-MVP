@@ -47,6 +47,21 @@ Pruebas ejecutadas (09/12/2026):
 
 Criterio de salida de la Fase 2: cumplido.
 
-## Fase 3 propuesta: pedidos y entregas
+## Fase 3: pedidos, entregas y tarifas de mano de obra (terminada el 09/12/2026)
 
-Pedidos personalizados con seguimiento por pieza; entregas con desglose de piezas por categoría, peso por pieza y valor de mano de obra por gramo según categoría (D-04, D-11); reservas visibles; bloqueo de sobreentrega y de doble confirmación; ejemplo 103,5 g − 40 g − 25 g = 38,5 g.
+Implementado:
+- Esquema: `LaborCategory`, `LaborRate` (versionada, con rango en gramos), `Order`, `OrderItem`, `Delivery`, `DeliveryItem`. Semilla con las 8 categorías y tarifas reales (80 a 150 g, versión 1), un pedido de ejemplo (Orfebrería Santa Fe) y una entrega de ejemplo dentro del rango (Taller Esmeralda, 85 g, $3.305.000).
+- Reglas puras `src/domain/deliveries.ts` (las usan la vista previa y el servidor): total = suma de líneas, peso por pieza o total, tarifa de tabla o manual según el rango (D-16), sobreentrega bloqueada, límites por pieza de pedido, estado del pedido.
+- Servicios: `src/server/labor.ts` (tarifas vigentes, versión nueva por cambio, categorías), `src/server/orders.ts` (crear, etapa, cancelar, reservas, piezas pendientes), `src/server/deliveries.ts` (confirmación transaccional e idempotente, reversión con motivo).
+- Pantallas: Pedidos (lista con filtros, nuevo, detalle con etapa, avance por pieza y cancelación); Entregas (nueva en dos pasos con vista previa en vivo de saldo antes/después, mano de obra por línea y total, aviso de rango y paso de revisión; lista; detalle con piezas, tarifas usadas, movimientos y reversión); Configuración con la tabla de tarifas editable; ficha del cliente con pestañas de pedidos y entregas; reservado y disponible en Saldos, Inicio y ficha; accesos rápidos activos.
+
+Pruebas ejecutadas (09/12/2026):
+- `npm test`: 75 pruebas pasan, incluidas 10 de integración nuevas: 103,5 − 40 − 25 = 38,5 g con libro conciliado; 39 g bloqueado sin cambios; doble confirmación simultánea con una sola entrega; tabla en rango (3.800.000) con versión guardada; tarifa manual fuera de rango; versión 2 de tarifa sin alterar entregas anteriores; reversión de 25 g → 63,5 g (idempotente); reserva de pedido; entrega parcial/total y reversión que reabre el pedido; cancelación solo sin entregas.
+- `npm run test:e2e`: 18 recorridos pasan en Chrome, 7 nuevos (guion 40 + 25 g, doble clic, bloqueo de 39 g, reversión, pedido reservado y entregado, capturas en escritorio y móvil).
+- `npm run typecheck`, `npx eslint .`, `npm run build`: sin errores.
+
+Criterio de salida de la Fase 3: cumplido.
+
+## Fase 4 propuesta: comprobantes de entrega
+
+Comprobante de entrega con logo y datos de Gold Innovation, número consecutivo, desglose de piezas, gramos, saldo antes y después, mano de obra por línea y total; vista para imprimir, PDF y enlace para compartir por WhatsApp; reimpresión idéntica; pestaña de documentos en la ficha del cliente.

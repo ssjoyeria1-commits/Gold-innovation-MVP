@@ -7,9 +7,9 @@ export const NAV: NavGroup[] = [
     label: "Mano de obra",
     items: [
       { href: "/mano-de-obra/recepciones", label: "Recepciones" },
+      { href: "/mano-de-obra/pedidos", label: "Pedidos" },
+      { href: "/mano-de-obra/entregas", label: "Entregas" },
       { href: "/mano-de-obra/saldos", label: "Saldos en gramos" },
-      { href: "/mano-de-obra/pedidos", label: "Pedidos", phase: 3 },
-      { href: "/mano-de-obra/entregas", label: "Entregas", phase: 3 },
     ],
   },
   { label: "Mayoristas", items: [{ href: "/mayoristas", label: "Catálogo y ventas", phase: 5 }] },

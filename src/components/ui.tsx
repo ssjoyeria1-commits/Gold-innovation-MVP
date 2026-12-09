@@ -113,3 +113,40 @@ export function Field({ id, label, required, error, hint, children }: { id: stri
     </div>
   );
 }
+
+export function StatTile({ label, value, dark, struck, hint }: { label: string; value: ReactNode; dark?: boolean; struck?: boolean; hint?: ReactNode }) {
+  return (
+    <div className={`px-5 py-4 ${dark ? "bg-marca" : "bg-superficie"}`}>
+      <span className={`block text-[13px] ${dark ? "text-oro" : "text-texto-2"}`}>{label}</span>
+      <span className={`cifra mt-1 block text-2xl font-semibold ${dark ? "text-oro-claro" : ""} ${struck ? "line-through opacity-70" : ""}`}>{value}</span>
+      {hint && <span className={`mt-0.5 block text-xs ${dark ? "text-oro/80" : "text-texto-2"}`}>{hint}</span>}
+    </div>
+  );
+}
+
+export function DataRow({ label, value }: { label: string; value?: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-[13px] text-texto-2">{label}</dt>
+      <dd className="mt-0.5">{value || <span className="text-texto-2">—</span>}</dd>
+    </div>
+  );
+}
+
+/** Filtros de estado en forma de pastillas (enlaces). */
+export function FilterPills({ items, current, hrefFor, label }: { items: { id: string; label: string }[]; current: string; hrefFor: (id: string) => string; label: string }) {
+  return (
+    <nav aria-label={label} className="flex flex-wrap gap-2 border-b border-borde p-4">
+      {items.map((f) => (
+        <Link
+          key={f.id}
+          href={hrefFor(f.id)}
+          aria-current={current === f.id ? "page" : undefined}
+          className={`inline-flex min-h-10 items-center rounded-full border px-4 text-sm ${current === f.id ? "border-oro-profundo bg-aviso-fondo font-medium text-texto" : "border-borde text-texto-2 hover:text-texto"}`}
+        >
+          {f.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

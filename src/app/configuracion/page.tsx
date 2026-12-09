@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { currentSetting } from "@/server/settings";
 import { formatDate } from "@/lib/format";
 import { Badge, Notice, PageHeader, Panel, Skeleton } from "@/components/ui";
+import { laborTable } from "@/server/labor";
+import { createCategoryAction, toggleCategoryAction, updateRateAction } from "./actions";
+import { NewCategoryForm, TariffRowView } from "./tariffs";
 
 export const metadata: Metadata = { title: "Configuración" };
 
@@ -25,11 +28,12 @@ type Formato = { decimalesGuardados: number; decimalesMinimos: number; decimales
 
 async function Valores() {
   await connection();
-  const [empresa, regla, formato, users] = await Promise.all([
+  const [empresa, regla, formato, users, tariffs] = await Promise.all([
     currentSetting<Empresa>("empresa"),
     currentSetting<Regla>("regla_compromiso"),
     currentSetting<Formato>("formato_gramos"),
     db.user.findMany({ orderBy: { createdAt: "asc" } }),
+    laborTable({ includeInactive: true }),
   ]);
   return (
     <div className="flex flex-wrap items-start gap-6">
@@ -44,6 +48,34 @@ async function Valores() {
               <Row label="Factor" value={regla ? regla.data.factor.replace(".", ",") : undefined} />
               <Row label="Se aplica sobre" value={regla?.data.base === "GRAMOS_PUROS" ? "Gramos de oro puro" : regla?.data.base} />
             </dl>
+          </div>
+        </Panel>
+        <Panel title="Tarifas de mano de obra" actions={<Badge tone="neutro">COP por gramo</Badge>}>
+          <p className="border-b border-borde px-5 py-3 text-[13px] text-texto-2">
+            Tabla de Gold Innovation para oro puro. Solo aplica si la entrega suma entre el mínimo y el máximo de gramos; fuera de ese rango se pide la tarifa a mano.
+          </p>
+          <ul>
+            {tariffs.filter((c) => c.current).map((c) => (
+              <TariffRowView
+                key={c.id}
+                row={{
+                  id: c.id,
+                  name: c.name,
+                  description: c.description,
+                  active: c.active,
+                  ratePerGram: c.current!.ratePerGram.toString(),
+                  minGrams: c.current!.minGrams.toString(),
+                  maxGrams: c.current!.maxGrams.toString(),
+                  version: c.current!.version,
+                  history: c.rates.map((r) => ({ version: r.version, ratePerGram: r.ratePerGram.toString(), createdAt: formatDate(r.createdAt) })),
+                }}
+                action={updateRateAction.bind(null, c.id)}
+                toggle={toggleCategoryAction.bind(null, c.id, !c.active)}
+              />
+            ))}
+          </ul>
+          <div className="border-t border-borde p-5">
+            <NewCategoryForm action={createCategoryAction} />
           </div>
         </Panel>
         <Panel title="Formato de cantidades">

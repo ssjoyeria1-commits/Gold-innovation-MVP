@@ -6,6 +6,8 @@ import "dotenv/config";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { computeLines, receiptDate, receiptNumber } from "../src/domain/receipts";
+import { computeDelivery, deliveryNumber, orderNumber } from "../src/domain/deliveries";
+import { DEFAULT_LABOR_TABLE, LABOR_RANGE } from "../src/domain/labor";
 
 const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }) });
 
@@ -108,7 +110,67 @@ async function main() {
     });
   }
 
-  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios, ${await db.goldReceipt.count()} recepciones.`);
+  // Categorías y tarifas reales de mano de obra (imagen de Gold Innovation, versión 1).
+  for (const [i, c] of DEFAULT_LABOR_TABLE.entries()) {
+    if (await db.laborCategory.findUnique({ where: { name: c.name } })) continue;
+    await db.laborCategory.create({
+      data: {
+        name: c.name, description: c.description, sortOrder: i + 1,
+        rates: { create: { version: 1, ratePerGram: c.ratePerGram, ...LABOR_RANGE, note: "Tabla de Gold Innovation, oro puro 80 a 150 g" } },
+      },
+    });
+  }
+  const cats = Object.fromEntries((await db.laborCategory.findMany({ include: { rates: { orderBy: { version: "desc" }, take: 1 } } })).map((c) => [c.name, c]));
+
+  // Pedido de ejemplo abierto (Orfebrería Santa Fe).
+  const santaFe = await db.client.findUnique({ where: { idNumber: "900000003-3" } });
+  if (santaFe && !(await db.order.findUnique({ where: { idempotencyKey: "seed-pe-1" } }))) {
+    await db.order.create({
+      data: {
+        number: orderNumber((await db.order.count()) + 1), clientId: santaFe.id, stage: "EN_PRODUCCION", status: "EN_PRODUCCION",
+        dueDate: receiptDate("2026-12-18"), notes: "Datos de ejemplo", idempotencyKey: "seed-pe-1",
+        items: { create: [
+          { line: 1, categoryId: cats["Anillo"].id, reference: "AN-214", description: "Anillo liso 18k", quantity: 10, size: "Varias", fineness: "750", estimatedGrams: "48" },
+          { line: 2, categoryId: cats["Topos"].id, reference: "TP-030", description: "Topo diamantado", quantity: 20, fineness: "750", estimatedGrams: "30" },
+        ] },
+      },
+    });
+  }
+
+  // Entrega de ejemplo dentro del rango de la tabla (Taller Esmeralda: 89,7 g pendientes → entrega 85 g).
+  const esmeralda = await db.client.findUnique({ where: { idNumber: "900000002-2" } });
+  if (esmeralda && !(await db.delivery.findUnique({ where: { idempotencyKey: "seed-en-1" } }))) {
+    const entries = await db.gramLedger.findMany({ where: { clientId: esmeralda.id } });
+    const balance = entries.reduce((s, e) => s + Number(e.amount), 0).toFixed(6);
+    const rates = Object.fromEntries(Object.values(cats).map((c) => [c.id, {
+      categoryName: c.name, ratePerGram: c.rates[0].ratePerGram.toString(), version: c.rates[0].version,
+      minGrams: c.rates[0].minGrams.toString(), maxGrams: c.rates[0].maxGrams.toString(),
+    }]));
+    const calc = computeDelivery([
+      { categoryId: cats["Candongas"].id, reference: "CD-12", description: "Candonga mediana", quantity: "6", weighMode: "POR_PIEZA", grams: "7.5", fineness: "750" },
+      { categoryId: cats["Gucci y rústica"].id, reference: "GR-45", description: "Cadena Gucci 45 cm", quantity: "4", weighMode: "TOTAL", grams: "40", fineness: "750" },
+    ], { rates, balance, orderItems: {} });
+    if (calc.valid) {
+      const at = receiptDate("2026-12-05");
+      const d = await db.delivery.create({
+        data: {
+          number: deliveryNumber((await db.delivery.count()) + 1), clientId: esmeralda.id, deliveredAt: at, responsibleId: admin.id,
+          notes: "Datos de ejemplo", totalGrams: calc.totalGrams.toString(), totalPieces: calc.totalPieces, laborTotal: calc.laborTotal.toString(),
+          balanceBefore: calc.balanceBefore.toString(), balanceAfter: calc.balanceAfter.toString(), rateInRange: !calc.outOfRange, idempotencyKey: "seed-en-1",
+          items: { create: calc.computed.map((l) => ({
+            line: l.line, categoryId: l.categoryId, categoryName: l.categoryName, reference: l.reference, description: l.description,
+            quantity: l.quantity, weighMode: l.weighMode, unitGrams: l.unitGrams?.toString() ?? null, totalGrams: l.totalGrams.toString(),
+            fineness: l.fineness, rateApplied: l.rateApplied.toString(), rateSource: l.rateSource, rateVersion: l.rateVersion, laborAmount: l.laborAmount.toString(),
+          })) },
+        },
+      });
+      await db.gramLedger.create({
+        data: { clientId: esmeralda.id, type: "ENTREGA", amount: calc.totalGrams.neg().toString(), sourceType: "ENTREGA", sourceId: d.id, occurredAt: at, userId: admin.id },
+      });
+    }
+  }
+
+  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios, ${await db.goldReceipt.count()} recepciones, ${await db.laborCategory.count()} categorías, ${await db.order.count()} pedidos, ${await db.delivery.count()} entregas.`);
 }
 
 main().finally(() => db.$disconnect());
