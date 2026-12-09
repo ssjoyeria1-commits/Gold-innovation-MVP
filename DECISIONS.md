@@ -17,7 +17,12 @@ Registro de decisiones aprobadas por el responsable (Simon Gonzalez). Las hipót
 | D-12 | 09/12/2026 | Recepciones: los borradores no generan movimientos; al confirmar se recalcula con la regla vigente y se congelan regla, versión y factor. La reversión exige motivo y quién autoriza, agrega un movimiento negativo y se bloquea si dejaría el saldo del cliente negativo (en ese caso se usará un ajuste autorizado). | Técnica |
 | D-13 | 09/12/2026 | Los saldos se suman con decimal.js sobre los movimientos, no con SUM de SQLite (que usa coma flotante). Se guardan 6 decimales por movimiento. | Técnica |
 | D-14 | 09/12/2026 | Numeración: recepciones RC-000001 asignada al confirmar (los borradores no consumen número). Clave única por formulario para evitar duplicados por doble clic o reintento. | Técnica |
+| D-15 | 09/12/2026 | Tarifas reales de mano de obra (COP por gramo, imagen "Mano de obra · Oro puro · 80 gramos a 150 gramos"): Anillo 45.000; Candongas 45.000; Joyas con engaste (dijes, herrajes, topo figura) 44.000; Topos (Gucci, liso, diamantado) 40.000; Balines 32.000; Gucci y rústica 32.000; Nacional especial 45.000; Nacional Gucci, rústica (NT) 44.000. Pendiente: qué significa el rango de 80 a 150 g. | Aprobada (Simon) |
 | D-10 | 09/12/2026 | Clientes: se archivan, nunca se borran. Identificación única. Teléfono guardado con indicativo (57 para celulares colombianos) para usar en wa.me. | Técnica |
+
+## Regla de trabajo
+
+Antes de iniciar cada fase, se explica a Simon qué se hará y se espera su autorización explícita.
 
 ## Preguntas abiertas para Gold Innovation
 
