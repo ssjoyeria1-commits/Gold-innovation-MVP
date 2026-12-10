@@ -96,6 +96,7 @@ async function Form({ searchParams }: { searchParams: Promise<{ cliente?: string
         users={users}
         rates={rates}
         balance={balance}
+        rangeBasis={ctx.rangeBasis ?? null}
         reserved={(reserved.get(client.id) ?? 0).toString()}
         today={todayBogota()}
         orderItems={items.map((i) => ({

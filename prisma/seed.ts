@@ -74,21 +74,22 @@ async function main() {
       data: { entity: "Client", entityId: created.id, action: "CREAR", userId: admin.id, detail: JSON.stringify({ origen: "datos semilla" }) },
     });
   }
-  // Recepciones confirmadas de ejemplo. Joyería Aurora queda sin recepciones para el guion en vivo.
+  // Recepciones confirmadas de ejemplo, todas de al menos 80 g de oro puro (recepción mínima).
+  // Joyería Aurora queda sin recepciones para el guion en vivo.
   const demoReceipts = [
     { key: "seed-rc-1", idNumber: "900000002-2", date: "2026-12-01", lines: [
-      { description: "Lingote", grossGrams: "50", fineness: "1000", unit: "MILESIMAS" },
+      { description: "Lingote", grossGrams: "70", fineness: "1000", unit: "MILESIMAS" },
       { description: "Chatarra 18k", grossGrams: "20", fineness: "750", unit: "MILESIMAS" },
     ] },
     { key: "seed-rc-2", idNumber: "900000003-3", date: "2026-12-04", lines: [
-      { description: "Cadenas usadas", grossGrams: "80", fineness: "900", unit: "MILESIMAS" },
+      { description: "Cadenas usadas", grossGrams: "100", fineness: "900", unit: "MILESIMAS" },
     ] },
     { key: "seed-rc-3", idNumber: "1000000005", date: "2026-12-06", lines: [
-      { description: "Anillos 14k", grossGrams: "12,4", fineness: "14", unit: "QUILATES" },
+      { description: "Anillos 14k", grossGrams: "140", fineness: "14", unit: "QUILATES" },
     ] },
     // Segunda recepción de Santa Fe: cubre sus pedidos abiertos (incluido el que ya está separado).
     { key: "seed-rc-4", idNumber: "900000003-3", date: "2026-12-08", lines: [
-      { description: "Lingote", grossGrams: "60", fineness: "1000", unit: "MILESIMAS" },
+      { description: "Lingote", grossGrams: "85", fineness: "1000", unit: "MILESIMAS" },
     ] },
   ];
   const rule = { factor: "1.38", version: 1 };
@@ -178,7 +179,7 @@ async function main() {
     }
   }
 
-  // Entrega de ejemplo dentro del rango de la tabla (Taller Esmeralda: 89,7 g pendientes → entrega 85 g).
+  // Entrega de ejemplo con la tabla (Taller Esmeralda: recepción de 85 g puros, 117,3 g pendientes → entrega 85 g).
   const esmeralda = await db.client.findUnique({ where: { idNumber: "900000002-2" } });
   if (esmeralda && !(await db.delivery.findUnique({ where: { idempotencyKey: "seed-en-1" } }))) {
     const entries = await db.gramLedger.findMany({ where: { clientId: esmeralda.id } });
@@ -190,14 +191,14 @@ async function main() {
     const calc = computeDelivery([
       { categoryId: cats["Candongas"].id, reference: "CD-12", description: "Candonga mediana", quantity: "6", weighMode: "POR_PIEZA", grams: "7.5", fineness: "750" },
       { categoryId: cats["Gucci y rústica"].id, reference: "GR-45", description: "Cadena Gucci 45 cm", quantity: "4", weighMode: "TOTAL", grams: "40", fineness: "750" },
-    ], { rates, balance, orderItems: {} });
+    ], { rates, balance, orderItems: {}, rangeBasis: { receiptNumber: "RC-000001", pureGrams: "85" } });
     if (calc.valid) {
       const at = receiptDate("2026-12-05");
       const d = await db.delivery.create({
         data: {
           number: deliveryNumber((await db.delivery.count()) + 1), clientId: esmeralda.id, deliveredAt: at, responsibleId: admin.id,
           notes: "Datos de ejemplo", totalGrams: calc.totalGrams.toString(), totalPieces: calc.totalPieces, laborTotal: calc.laborTotal.toString(),
-          balanceBefore: calc.balanceBefore.toString(), balanceAfter: calc.balanceAfter.toString(), rateInRange: !calc.outOfRange, idempotencyKey: "seed-en-1",
+          balanceBefore: calc.balanceBefore.toString(), balanceAfter: calc.balanceAfter.toString(), rateInRange: !calc.outOfRange, rangeReceipt: "RC-000001", rangePureGrams: "85", idempotencyKey: "seed-en-1",
           items: { create: calc.computed.map((l) => ({
             line: l.line, categoryId: l.categoryId, categoryName: l.categoryName, reference: l.reference, description: l.description,
             quantity: l.quantity, weighMode: l.weighMode, unitGrams: l.unitGrams?.toString() ?? null, totalGrams: l.totalGrams.toString(),

@@ -3,7 +3,7 @@ import path from "node:path";
 import PDFDocument from "pdfkit";
 import { formatGrams } from "@/domain/grams";
 import { formatCOP, WEIGH_MODES, ORDER_STATUS, type OrderStatus, type WeighMode } from "@/domain/deliveries";
-import { DOCUMENT_TITLE, NON_FISCAL_NOTICE, type DocumentSnapshot, type Paper } from "@/domain/documents";
+import { DOCUMENT_TITLE, NON_FISCAL_NOTICE, rateNote, type DocumentSnapshot, type Paper } from "@/domain/documents";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 const BLACK = "#0b0a0d";
@@ -158,9 +158,7 @@ export function renderDocumentPdf(s: DocumentSnapshot, opts: { paper: Paper; rev
 
   // Notas.
   const notes = [
-    s.totales.rateInRange
-      ? "Mano de obra calculada con la tabla de tarifas por gramo de cada categoría (rango de 80 a 150 g por entrega)."
-      : "La entrega quedó fuera del rango de la tabla de tarifas; se usaron tarifas por gramo acordadas manualmente.",
+    rateNote(s.totales, (v) => formatGrams(v)),
     s.regla.provisional ? `Saldos en gramos de joyería calculados con regla provisional (gramos puros x ${s.regla.factor.replace(".", ",")}), pendiente de confirmar.` : null,
     s.entrega.notes ? `Observaciones: ${s.entrega.notes}` : null,
     NON_FISCAL_NOTICE,

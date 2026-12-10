@@ -120,10 +120,10 @@ describe("por preparar", () => {
     const base = { orderId: neu.id, deliveredAt: "2026-12-10", responsibleId: userId, lines };
     await expect(confirmDeliveryFromPrep({ ...base, confirmChanges: false })).rejects.toThrow(/Hay 3 cambios/);
     expect(await db.delivery.count()).toBe(0);
-    // Fuera del rango 80–150 g (47,8 g): tarifa manual por línea, como hoy.
-    await expect(confirmDeliveryFromPrep({ ...base, confirmChanges: true })).rejects.toThrow();
-    const d = await confirmDeliveryFromPrep({ ...base, confirmChanges: true, lines: lines.map((l) => ({ ...l, manualRate: "45.000" })) });
+    // 47,8 g usa la tabla: lo que manda es la recepción de 150 g puros de donde sale el oro, no el total de la entrega.
+    const d = await confirmDeliveryFromPrep({ ...base, confirmChanges: true });
     expect(d.totalGrams.toString()).toBe("47.8");
+    expect(d.rateInRange).toBe(true);
     const changes = JSON.parse(d.prepChanges!);
     expect(changes.map((c: { kind: string }) => c.kind)).toEqual(["PESO", "NO_SE_ENTREGA", "AGREGADA"]);
     expect(changes[2].label).toContain(other.number);

@@ -74,7 +74,7 @@ test("pedido listo: hoja, aviso por WhatsApp y entrega sin cambios con comproban
 });
 
 test("con cambios: los señala, pide confirmarlos y quedan en la entrega", async ({ page }) => {
-  // María Fernanda (saldo ≈ 9,98 g): separa 4 topos (6,1 g) y el anillo talla 7 (3,6 g).
+  // María Fernanda (recepción de 81,7 g puros): separa 4 topos (6,1 g) y el anillo talla 7 (3,6 g).
   for (const [q, qty, g] of [["TP-030 maria", "4", "6,1"], ["anillo talla 7", "1", "3,6"]]) {
     await board(page, q);
     const card = page.getByTestId("pieza").first();
@@ -91,9 +91,9 @@ test("con cambios: los señala, pide confirmarlos y quedan en la entrega", async
   await lines.nth(0).getByLabel("Peso entregado (g)").fill("6,0");
   await expect(page.getByText("Hay 1 cambio frente a lo preparado")).toBeVisible();
   await expect(page.getByText("Topos TP-030 (línea 1): preparado 6,1 g → entregado 6,0 g")).toBeVisible();
-  // 9,6 g está fuera del rango de la tabla: tarifa manual por línea, como en una entrega normal.
-  await lines.nth(0).getByLabel("Tarifa manual (COP/g)").fill("40.000");
-  await lines.nth(1).getByLabel("Tarifa manual (COP/g)").fill("45.000");
+  // Aunque la entrega pesa 9,6 g, usa la tabla: el oro sale de una recepción de 81,7 g puros (D-33).
+  await expect(page.getByText(/Tarifas de la tabla aplicadas: el oro sale de la recepción RC-000003/)).toBeVisible();
+  await expect(lines.nth(0).getByLabel("Tarifa manual (COP/g)")).toHaveCount(0);
   const submit = page.getByRole("button", { name: "Confirmar con cambios y generar comprobante" });
   await expect(submit).toBeDisabled();
   await page.getByLabel(/Confirmo el cambio/).check();

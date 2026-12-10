@@ -47,10 +47,11 @@ test("preparar: cliente nuevo con recepción de 100 g a 750 (103,5 g)", async ({
   expect(await pending(page)).toBe("103,5 g");
 });
 
-test("entrega de 40 g fuera de rango exige tarifa manual; saldo 63,5 g", async ({ page }) => {
+test("el oro sale de una recepción de 75 g puros: exige tarifa manual; saldo 63,5 g", async ({ page }) => {
   await newDelivery(page);
   await fillLine(page, 0, "Anillo · $45.000/g", "8", "POR_PIEZA", "5");
-  await expect(page.getByText("Fuera del rango de la tabla.")).toBeVisible();
+  await expect(page.getByText("La tabla no aplica.")).toBeVisible();
+  await expect(page.getByText(/El oro sale de la recepción RC-\d{6} \(75,0 g de oro puro\)/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Revisar y confirmar" })).toBeDisabled();
   await page.locator("#rate-0").fill("45.000");
   await expect(page.getByText("$1.800.000").first()).toBeVisible();

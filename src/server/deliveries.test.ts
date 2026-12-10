@@ -31,6 +31,13 @@ beforeEach(async () => {
 });
 
 const header = () => ({ clientId, deliveredAt: "2026-12-09", responsibleId: userId, notes: null });
+
+/** Cliente con una recepción de 100 g de oro puro (dentro de 80–150 g): sus entregas usan la tabla (D-33). Saldo 138 g. */
+async function inRangeClient() {
+  const id = (await db.client.create({ data: { code: "CL-9002", name: "Cliente en rango", idNumber: "TEST-2", businessLine: "MANO_DE_OBRA" } })).id;
+  await saveReceipt({ clientId: id, receivedAt: "2026-12-09", responsibleId: userId, notes: null, lines: [{ grossGrams: "100", fineness: "1000", unit: "MILESIMAS" }] }, { confirm: true });
+  return { ...header(), clientId: id };
+}
 const line = (categoryId: string, grams: string, extra: Record<string, string> = {}) => ({
   categoryId,
   quantity: "1",
@@ -61,6 +68,23 @@ describe("entregas", () => {
     expect((await ledgerBalance(clientId)).toString()).toBe("38.5");
   });
 
+  it("las entregas gastan las recepciones en orden de llegada: la tabla depende de la que se está gastando", async () => {
+    // Primera recepción: 75 g puros (103,5 g de joyería), fuera de rango. Segunda: 100 g puros (138 g), dentro.
+    await saveReceipt({ clientId, receivedAt: "2026-12-10", responsibleId: userId, notes: null, lines: [{ grossGrams: "100", fineness: "1000", unit: "MILESIMAS" }] }, { confirm: true });
+    const a = await confirmDelivery({ ...header(), lines: [line(cat.Anillo, "100", { manualRate: "45.000" })] });
+    expect(a).toMatchObject({ rateInRange: false, rangeReceipt: "RC-000001" });
+    // Quedan 3,5 g de la primera: la siguiente entrega aún sale de ella.
+    const b = await confirmDelivery({ ...header(), lines: [line(cat.Anillo, "3,5", { manualRate: "45.000" })] });
+    expect(b.rangeReceipt).toBe("RC-000001");
+    // Agotada la primera, la siguiente sale de la segunda (100 g puros): usa la tabla.
+    const c = await confirmDelivery({ ...header(), lines: [{ categoryId: cat.Anillo, quantity: "1", weighMode: "TOTAL", grams: "50" }] });
+    expect(c).toMatchObject({ rateInRange: true, rangeReceipt: "RC-000002" });
+    // Revertir la primera devuelve su oro: la próxima vuelve a salir de RC-000001.
+    await reverseDelivery(a.id, "Prueba de orden", userId);
+    const { receiptSource } = await import("./deliveries");
+    expect((await receiptSource(clientId))?.number).toBe("RC-000001");
+  });
+
   it("doble confirmación con la misma clave descuenta una sola vez", async () => {
     const input = { ...header(), idempotencyKey: "k-1", lines: [line(cat.Anillo, "40")] };
     const [x, y] = await Promise.all([confirmDelivery(input), confirmDelivery(input)]);
@@ -69,16 +93,18 @@ describe("entregas", () => {
     expect((await ledgerBalance(clientId)).toString()).toBe("63.5");
   });
 
-  it("en el rango 80–150 g usa la tabla y guarda la versión de tarifa", async () => {
-    // saldo 103,5: 40 g de anillos (45.000) + 50 g de topos (40.000) = 90 g
+  it("si la recepción tuvo 80–150 g puros usa la tabla y guarda la versión de tarifa", async () => {
+    // 40 g de anillos (45.000) + 50 g de topos (40.000) = 90 g, del oro de una recepción de 100 g puros
     const d = await confirmDelivery({
-      ...header(),
+      ...(await inRangeClient()),
       lines: [
         { categoryId: cat.Anillo, quantity: "8", weighMode: "POR_PIEZA", grams: "5" },
         { categoryId: cat.Topos, quantity: "10", weighMode: "TOTAL", grams: "50" },
       ],
     });
     expect(d.rateInRange).toBe(true);
+    expect(d.rangeReceipt).toBe("RC-000002");
+    expect(d.rangePureGrams?.toString()).toBe("100");
     expect(d.totalPieces).toBe(18);
     expect(d.laborTotal.toString()).toBe("3800000");
     const items = await db.deliveryItem.findMany({ where: { deliveryId: d.id }, orderBy: { line: "asc" } });
@@ -87,7 +113,7 @@ describe("entregas", () => {
     expect(items[0].rateVersion).toBe(1);
   });
 
-  it("fuera del rango exige tarifa manual y la guarda como MANUAL", async () => {
+  it("si la recepción tuvo menos de 80 g puros (75 g) exige tarifa manual y la guarda como MANUAL", async () => {
     await expect(confirmDelivery({ ...header(), lines: [{ ...line(cat.Anillo, "40"), manualRate: "" }] })).rejects.toBeInstanceOf(DeliveryError);
     const d = await confirmDelivery({ ...header(), lines: [line(cat.Anillo, "40", { manualRate: "46.000" })] });
     expect(d.rateInRange).toBe(false);
@@ -99,7 +125,7 @@ describe("entregas", () => {
 
   it("cambiar la tarifa crea versión 2 y las entregas anteriores conservan la suya", async () => {
     const before = await confirmDelivery({
-      ...header(),
+      ...(await inRangeClient()),
       lines: [{ categoryId: cat.Anillo, quantity: "1", weighMode: "TOTAL", grams: "90" }],
     });
     await updateRate(cat.Anillo, { ratePerGram: "47.000", minGrams: "80", maxGrams: "150" }, userId);
@@ -197,20 +223,22 @@ describe("comprobantes", () => {
   it("reimprimir, descargar o compartir no cambia el saldo ni el documento, aunque cambien cliente y tarifas", async () => {
     const { getDocument, recordDocumentEvent } = await import("./documents");
     const { renderDocumentPdf } = await import("./pdf");
-    const d = await confirmDelivery({ ...header(), lines: [{ categoryId: cat.Anillo, quantity: "2", weighMode: "TOTAL", grams: "90" }] });
+    const h = await inRangeClient();
+    const d = await confirmDelivery({ ...h, lines: [{ categoryId: cat.Anillo, quantity: "2", weighMode: "TOTAL", grams: "90" }] });
     const doc = await db.deliveryDocument.findUniqueOrThrow({ where: { deliveryId: d.id } });
     const before = (await getDocument(doc.id))!;
-    await db.client.update({ where: { id: clientId }, data: { name: "Nombre cambiado" } });
+    expect(before.snapshot.totales).toMatchObject({ rateInRange: true, rangeReceipt: "RC-000002", rangePureGrams: "100" });
+    await db.client.update({ where: { id: h.clientId }, data: { name: "Nombre cambiado" } });
     await updateRate(cat.Anillo, { ratePerGram: "50000", minGrams: "80", maxGrams: "150" }, userId);
     for (const a of ["IMPRIMIR", "PDF", "WHATSAPP", "IMPRIMIR"] as const) await recordDocumentEvent(doc.id, a);
     const pdf = await renderDocumentPdf(before.snapshot, { paper: "CARTA" });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     const after = (await getDocument(doc.id))!;
     expect(after.snapshot).toEqual(before.snapshot);
-    expect(after.snapshot.cliente.name).toBe("Cliente de prueba");
+    expect(after.snapshot.cliente.name).toBe("Cliente en rango");
     expect(after.snapshot.lineas[0].rateApplied).toBe("45000");
     expect(after.number).toBe(before.number);
-    expect((await ledgerBalance(clientId)).toString()).toBe("13.5");
+    expect((await ledgerBalance(h.clientId)).toString()).toBe("48");
     expect(after.events.map((e) => e.action)).toEqual(["EMITIR", "IMPRIMIR", "PDF", "WHATSAPP", "IMPRIMIR"]);
   });
 

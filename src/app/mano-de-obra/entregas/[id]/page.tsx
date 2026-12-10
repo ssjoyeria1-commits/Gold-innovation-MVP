@@ -70,7 +70,11 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
       {sp.revertida && <Notice tone="exito">Entrega revertida. Los gramos volvieron al saldo del cliente.</Notice>}
       {reverted && <Notice tone="error" title={`Revertida el ${formatDate(d.reversedAt!)}.`}>Motivo: {d.reversalReason}</Notice>}
       {!d.rateInRange && (
-        <Notice tone="aviso" title="Tarifa manual.">La entrega sumó {formatGrams(d.totalGrams.toString())}, fuera del rango de la tabla; se usaron tarifas escritas a mano.</Notice>
+        <Notice tone="aviso" title="Tarifa manual.">
+          {d.rangeReceipt
+            ? `El oro salió de la recepción ${d.rangeReceipt} (${formatGrams(d.rangePureGrams!.toString())} de oro puro), fuera del rango de la tabla; se usaron tarifas escritas a mano.`
+            : "La tabla de tarifas no aplicó; se usaron tarifas escritas a mano."}
+        </Notice>
       )}
 
       <section aria-label="Totales" className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-borde bg-borde sm:grid-cols-2 lg:grid-cols-4">

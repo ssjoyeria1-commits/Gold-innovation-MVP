@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { computeDelivery, formatCOP, orderStatusFrom, tableApplies, type DeliveryContext } from "./deliveries";
+import { computeDelivery, formatCOP, orderStatusFrom, sourceReceipt, tableApplies, type DeliveryContext } from "./deliveries";
 
 const rates: DeliveryContext["rates"] = {
   anillo: { categoryName: "Anillo", ratePerGram: 45000, version: 1, minGrams: 80, maxGrams: 150 },
   topos: { categoryName: "Topos", ratePerGram: 40000, version: 1, minGrams: 80, maxGrams: 150 },
   balines: { categoryName: "Balines", ratePerGram: 32000, version: 1, minGrams: 80, maxGrams: 150 },
 };
-const ctx = (balance: string, orderItems: DeliveryContext["orderItems"] = {}): DeliveryContext => ({ rates, balance, orderItems });
+// Por defecto el oro sale de una recepción de 100 g puros (dentro del rango de la tabla).
+const IN_RANGE = { receiptNumber: "RC-000001", pureGrams: "100" };
+const ctx = (balance: string, orderItems: DeliveryContext["orderItems"] = {}, rangeBasis: DeliveryContext["rangeBasis"] = IN_RANGE): DeliveryContext => ({ rates, balance, orderItems, rangeBasis });
 
 describe("entregas", () => {
   it("guion: 103,5 g − 40 g = 63,5 g; luego − 25 g = 38,5 g", () => {
@@ -53,6 +55,17 @@ describe("entregas", () => {
     expect(r.laborTotal.toString()).toBe("3800000");
   });
 
+  it("las entregas gastan las recepciones en orden de llegada", () => {
+    const lots = [
+      { number: "RC-1", pureGrams: "90", committedGrams: "124.2" },
+      { number: "RC-2", pureGrams: "60", committedGrams: "82.8" },
+    ];
+    expect(sourceReceipt(lots, 0)?.number).toBe("RC-1");
+    expect(sourceReceipt(lots, "124.1")?.remaining.toString()).toBe("0.1");
+    expect(sourceReceipt(lots, "124.2")?.number).toBe("RC-2");
+    expect(sourceReceipt(lots, "207")).toBeNull();
+  });
+
   it("los límites 80 y 150 g están dentro del rango", () => {
     expect(tableApplies(80, rates.anillo)).toBe(true);
     expect(tableApplies(150, rates.anillo)).toBe(true);
@@ -60,12 +73,17 @@ describe("entregas", () => {
     expect(tableApplies("150.001", rates.anillo)).toBe(false);
   });
 
-  it("fuera del rango exige tarifa manual por línea", () => {
-    const r = computeDelivery([{ categoryId: "anillo", quantity: "1", weighMode: "TOTAL", grams: "40" }], ctx("100"));
+  it("si la recepción de donde sale el oro está fuera de 80–150 g puros, exige tarifa manual por línea", () => {
+    const out = { receiptNumber: "RC-000002", pureGrams: "75" };
+    const r = computeDelivery([{ categoryId: "anillo", quantity: "1", weighMode: "TOTAL", grams: "40" }], ctx("100", {}, out));
     expect(r.valid).toBe(false);
     expect(r.outOfRange).toBe(true);
-    expect(r.errors[0].manualRate).toMatch(/Fuera del rango/);
-    const ok = computeDelivery([{ categoryId: "anillo", quantity: "1", weighMode: "TOTAL", grams: "40", manualRate: "46.000" }], ctx("100"));
+    expect(r.errors[0].manualRate).toMatch(/La tabla no aplica/);
+    // Sin recepción con saldo también es manual.
+    expect(computeDelivery([{ categoryId: "anillo", quantity: "1", weighMode: "TOTAL", grams: "40" }], ctx("100", {}, null)).outOfRange).toBe(true);
+    // Una entrega de 40 g usa la tabla si el oro sale de una recepción de 80 g puros (el total de la entrega no importa).
+    expect(computeDelivery([{ categoryId: "anillo", quantity: "1", weighMode: "TOTAL", grams: "40" }], ctx("100", {}, { receiptNumber: "RC-3", pureGrams: "80" })).outOfRange).toBe(false);
+    const ok = computeDelivery([{ categoryId: "anillo", quantity: "1", weighMode: "TOTAL", grams: "40", manualRate: "46.000" }], ctx("100", {}, out));
     expect(ok.computed[0].rateSource).toBe("MANUAL");
     expect(ok.computed[0].rateApplied.toString()).toBe("46000");
     expect(ok.laborTotal.toString()).toBe("1840000");

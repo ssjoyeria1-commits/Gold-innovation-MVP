@@ -252,6 +252,8 @@ model Delivery {
   balanceBefore  Decimal
   balanceAfter   Decimal
   rateInRange    Boolean // true si la tabla de tarifas aplicó (80 a 150 g)
+  rangeReceipt   String? // recepción de donde salió el oro: su oro puro decide si aplica la tabla
+  rangePureGrams Decimal? // oro puro de esa recepción
   fromOrderId    String? // entrega hecha desde lo preparado de este pedido
   prepChanges    String? // JSON: diferencias aprobadas entre lo preparado y lo entregado
   idempotencyKey String?   @unique

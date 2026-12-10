@@ -99,6 +99,8 @@ export async function issueDocumentInTx(tx: Tx, deliveryId: string) {
       balanceBefore: d.balanceBefore.toString(),
       balanceAfter: d.balanceAfter.toString(),
       rateInRange: d.rateInRange,
+      rangeReceipt: d.rangeReceipt,
+      rangePureGrams: d.rangePureGrams?.toString() ?? null,
     },
     regla: { factor: rule.factor, provisional: rule.provisional },
   };

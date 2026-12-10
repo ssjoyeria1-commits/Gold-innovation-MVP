@@ -67,6 +67,7 @@ async function Entregar({ params }: { params: Promise<{ id: string }> }) {
         rates={ctx.rates}
         orderItems={ctx.orderItems}
         balance={String(ctx.balance)}
+        rangeBasis={ctx.rangeBasis ?? null}
         users={users}
         today={todayBogota()}
         idempotencyKey={crypto.randomUUID()}

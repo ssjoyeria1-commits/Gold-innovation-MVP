@@ -106,7 +106,7 @@ test("saldos consolidados conciliados con el libro", async ({ page }) => {
   await page.goto("/mano-de-obra/saldos");
   await expect(page.getByText("Conciliado con el libro")).toBeVisible();
   await expect(page.getByRole("row", { name: /Joyería Aurora S\.A\.S\..*103,5 g/ })).toBeVisible();
-  await expect(page.getByRole("row", { name: /Taller Esmeralda.*89,7 g/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Taller Esmeralda.*117,3 g/ })).toBeVisible();
 });
 
 test("capturas de la Fase 2", async ({ page }) => {

@@ -35,7 +35,7 @@ export interface DocumentSnapshot {
     orderNumber: string | null;
   }[];
   pedidos: { number: string; status: string; items: { categoryName: string; reference: string | null; quantity: number; delivered: number; pending: number }[] }[];
-  totales: { pieces: number; grams: string; labor: string; balanceBefore: string; balanceAfter: string; rateInRange: boolean };
+  totales: { pieces: number; grams: string; labor: string; balanceBefore: string; balanceAfter: string; rateInRange: boolean; rangeReceipt?: string | null; rangePureGrams?: string | null };
   regla: { factor: string; provisional: boolean };
 }
 
@@ -88,4 +88,17 @@ export function whatsappText(s: DocumentSnapshot, fmt: { grams: (v: string) => s
 export function whatsappLink(phone: string | null | undefined, text: string) {
   const p = waPhone(phone);
   return `https://wa.me/${p ?? ""}?text=${encodeURIComponent(text)}`;
+}
+
+/** Nota de tarifas del comprobante. Los comprobantes anteriores a D-33 (sin recepción) conservan su texto. */
+export function rateNote(t: DocumentSnapshot["totales"], grams: (v: string) => string): string {
+  if (t.rangeReceipt === undefined) {
+    return t.rateInRange
+      ? "Mano de obra calculada con la tabla de tarifas por gramo de cada categoría (rango de 80 a 150 g por entrega)."
+      : "La entrega quedó fuera del rango de la tabla de tarifas; se usaron tarifas por gramo acordadas manualmente.";
+  }
+  const lot = t.rangeReceipt ? `la recepción ${t.rangeReceipt} (${grams(t.rangePureGrams ?? "0")} de oro puro)` : null;
+  return t.rateInRange
+    ? `Mano de obra calculada con la tabla de tarifas por gramo de cada categoría: el oro sale de ${lot}, dentro del rango de 80 a 150 g puros.`
+    : `Tarifas por gramo acordadas manualmente: ${lot ? `el oro sale de ${lot}, fuera del rango de 80 a 150 g puros de la tabla` : "no hay una recepción con saldo que respalde la entrega"}.`;
 }

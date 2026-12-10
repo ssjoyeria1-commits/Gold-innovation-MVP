@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { formatGrams } from "@/domain/grams";
-import { computeDelivery, formatCOP, tableApplies, WEIGH_MODES, type RawDeliveryLine, type RateInfo } from "@/domain/deliveries";
+import { computeDelivery, formatCOP, tableApplies, WEIGH_MODES, type RangeBasis, type RawDeliveryLine, type RateInfo } from "@/domain/deliveries";
 import { btn, Field, inputClass, Notice } from "@/components/ui";
 import type { DeliveryFormState } from "./actions";
 
@@ -29,6 +29,7 @@ export function DeliveryForm({
   rates,
   orderItems,
   balance,
+  rangeBasis,
   reserved,
   today,
   idempotencyKey: key,
@@ -39,6 +40,8 @@ export function DeliveryForm({
   rates: RateOption[];
   orderItems: PendingItemOption[];
   balance: string;
+  /** Recepción de donde sale el oro: su oro puro decide si aplica la tabla. */
+  rangeBasis: RangeBasis | null;
   reserved: string;
   today: string;
   /** Clave única por formulario: un doble clic o reintento no descuenta dos veces. */
@@ -54,14 +57,14 @@ export function DeliveryForm({
   const rateMap = useMemo(() => Object.fromEntries(rates.map((r) => [r.categoryId, r])), [rates]);
   const itemMap = useMemo(() => Object.fromEntries(orderItems.map((i) => [i.id, { id: i.id, categoryId: i.categoryId, pendingQty: i.pendingQty, label: i.label }])), [orderItems]);
   // La vista previa usa la misma función que el servidor al confirmar.
-  const calc = useMemo(() => computeDelivery(lines, { rates: rateMap, balance, orderItems: itemMap }), [lines, rateMap, balance, itemMap]);
+  const calc = useMemo(() => computeDelivery(lines, { rates: rateMap, balance, orderItems: itemMap, rangeBasis }), [lines, rateMap, balance, itemMap, rangeBasis]);
 
   const fe = state.fieldErrors ?? {};
   const serverLineErr = state.lineErrors ?? {};
   const touched = (i: number) => lines[i].grams !== "" || lines[i].categoryId !== "";
   const lineError = (i: number, k: keyof NonNullable<(typeof calc.errors)[number]>) => serverLineErr[i]?.[k] ?? (touched(i) ? calc.errors[i]?.[k] : undefined);
   const computedFor = (i: number) => calc.computed.find((c) => c.line === i + 1);
-  const needsManual = (l: RawDeliveryLine) => !!rateMap[l.categoryId] && calc.totalGrams.gt(0) && !tableApplies(calc.totalGrams, rateMap[l.categoryId]);
+  const needsManual = (l: RawDeliveryLine) => !!rateMap[l.categoryId] && !(rangeBasis && tableApplies(rangeBasis.pureGrams, rateMap[l.categoryId]));
   const anyRate = rates[0];
   const afterBelowReserved = calc.balanceAfter.gte(0) && calc.balanceAfter.lt(reserved) && calc.totalGrams.gt(0);
 
@@ -201,15 +204,7 @@ export function DeliveryForm({
         </div>
       </fieldset>
 
-      {calc.totalGrams.gt(0) && anyRate && (
-        calc.outOfRange || lines.some(needsManual) ? (
-          <Notice tone="aviso" title="Fuera del rango de la tabla.">
-            La entrega suma {formatGrams(calc.totalGrams)}. Las tarifas de la tabla solo aplican entre {gramsRange(anyRate)}; escriba la tarifa por gramo acordada para cada línea.
-          </Notice>
-        ) : (
-          <Notice tone="info">Tarifas de la tabla aplicadas: la entrega suma {formatGrams(calc.totalGrams)}, dentro del rango de {gramsRange(anyRate)}.</Notice>
-        )
-      )}
+      {anyRate && <RangeNotice rangeBasis={rangeBasis} range={gramsRange(anyRate)} inRange={!!rangeBasis && tableApplies(rangeBasis.pureGrams, anyRate)} />}
       {calc.globalErrors.filter((g) => g.startsWith("Sobreentrega")).map((g) => (
         <Notice key={g} tone="error" title="Sobreentrega bloqueada.">
           El total ({formatGrams(calc.totalGrams)}) supera el saldo pendiente de {client.name} ({formatGrams(balance)}). Ajuste las piezas o registre primero una recepción.
@@ -270,5 +265,20 @@ function Total({ label, value, strong, negative }: { label: string; value: strin
       <span className={`block text-[13px] ${strong ? "text-oro" : "text-texto-2"}`}>{label}</span>
       <span className={`cifra mt-1 block text-2xl font-semibold ${strong ? (negative ? "text-[#ff9b8f]" : "text-oro-claro") : ""}`}>{value}</span>
     </div>
+  );
+}
+
+/** Qué recepción respalda la entrega y si su oro puro deja usar la tabla de tarifas (D-33). */
+export function RangeNotice({ rangeBasis, range, inRange }: { rangeBasis: RangeBasis | null; range: string; inRange: boolean }) {
+  if (!rangeBasis) {
+    return <Notice tone="aviso" title="Sin recepción con saldo.">No hay una recepción que respalde esta entrega: escriba la tarifa por gramo acordada para cada línea.</Notice>;
+  }
+  const lot = `la recepción ${rangeBasis.receiptNumber} (${formatGrams(String(rangeBasis.pureGrams))} de oro puro)`;
+  return inRange ? (
+    <Notice tone="info">Tarifas de la tabla aplicadas: el oro sale de {lot}, dentro del rango de {range} puros.</Notice>
+  ) : (
+    <Notice tone="aviso" title="La tabla no aplica.">
+      El oro sale de {lot}, fuera del rango de {range} puros. Escriba la tarifa por gramo acordada para cada línea.
+    </Notice>
   );
 }

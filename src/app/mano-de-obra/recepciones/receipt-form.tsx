@@ -5,6 +5,7 @@ import { useActionState, useMemo, useState } from "react";
 import { formatGrams } from "@/domain/grams";
 import { computeLines, FINENESS_UNITS, type RawLine } from "@/domain/receipts";
 import { btn, Field, inputClass, Notice } from "@/components/ui";
+import { LABOR_RANGE } from "@/domain/labor";
 import type { ReceiptFormState } from "./actions";
 
 type Option = { id: string; label: string };
@@ -178,6 +179,16 @@ export function ReceiptForm({
         </p>
       </section>
 
+      {calc.totals.pure.gt(0) && calc.totals.pure.lt(LABOR_RANGE.minGrams) && (
+        <Notice tone="aviso" title="Por debajo de la recepción mínima.">
+          Esta recepción suma {formatGrams(calc.totals.pure)} de oro puro y la mínima es de {formatGrams(LABOR_RANGE.minGrams)}. Se puede registrar, pero la joyería que salga de ella se cobra con tarifa escrita a mano.
+        </Notice>
+      )}
+      {calc.totals.pure.gt(LABOR_RANGE.maxGrams) && (
+        <Notice tone="aviso" title="Por encima del rango de la tabla.">
+          Esta recepción suma {formatGrams(calc.totals.pure)} de oro puro, más de {formatGrams(LABOR_RANGE.maxGrams)}: la joyería que salga de ella se cobra con tarifa escrita a mano.
+        </Notice>
+      )}
       {reviewing && (
         <Notice tone="info" title="Revise antes de confirmar.">
           Se registrará un compromiso de {formatGrams(calc.totals.committed)} a favor de {clientName ?? "el cliente"}. Una recepción confirmada no se edita ni se borra; solo se puede revertir con motivo.

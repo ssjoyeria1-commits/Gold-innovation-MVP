@@ -3,7 +3,7 @@ import Decimal from "decimal.js";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { STORED_DECIMALS } from "@/domain/grams";
-import { computeDelivery, deliveryNumber, type DeliveryContext, type RawDeliveryLine } from "@/domain/deliveries";
+import { computeDelivery, deliveryNumber, sourceReceipt, type DeliveryContext, type RawDeliveryLine } from "@/domain/deliveries";
 import { receiptDate } from "@/domain/receipts";
 import { ledgerBalance } from "./ledger";
 import { currentRates } from "./labor";
@@ -48,13 +48,24 @@ const headerSchema = z.object({
 
 /** Todo lo que necesita la vista previa y la confirmación: tarifas, saldo e ítems pendientes. */
 export async function deliveryContext(clientId: string, tx: Tx | typeof db = db) {
-  const [rates, balance, items] = await Promise.all([currentRates(tx), ledgerBalance(clientId, tx), pendingOrderItems(clientId, tx)]);
+  const [rates, balance, items, source] = await Promise.all([currentRates(tx), ledgerBalance(clientId, tx), pendingOrderItems(clientId, tx), receiptSource(clientId, tx)]);
   const ctx: DeliveryContext = {
     rates,
+    rangeBasis: source ? { receiptNumber: source.number, pureGrams: source.pureGrams.toString() } : null,
     balance: balance.toString(),
     orderItems: Object.fromEntries(items.map((i) => [i.id, { id: i.id, categoryId: i.categoryId, pendingQty: i.pendingQty, label: i.label }])),
   };
-  return { ctx, items };
+  return { ctx, items, source };
+}
+
+/** Recepción de donde sale el oro de la próxima entrega (orden de llegada), con lo que le queda. */
+export async function receiptSource(clientId: string, tx: Tx | typeof db = db) {
+  const [receipts, deliveries] = await Promise.all([
+    tx.goldReceipt.findMany({ where: { clientId, status: "CONFIRMADA" }, orderBy: [{ receivedAt: "asc" }, { confirmedAt: "asc" }], select: { number: true, pureGrams: true, committedGrams: true } }),
+    tx.gramLedger.findMany({ where: { clientId, sourceType: "ENTREGA" }, select: { amount: true } }),
+  ]);
+  const delivered = deliveries.reduce((s, e) => s.sub(e.amount.toString()), new Decimal(0));
+  return sourceReceipt(receipts.map((r) => ({ number: r.number ?? "", pureGrams: r.pureGrams.toString(), committedGrams: r.committedGrams.toString() })), delivered);
 }
 
 /**
@@ -101,6 +112,8 @@ export async function confirmDelivery(input: DeliveryInput) {
           balanceBefore: fix(r.balanceBefore),
           balanceAfter: fix(r.balanceAfter),
           rateInRange: !r.outOfRange,
+          rangeReceipt: ctx.rangeBasis?.receiptNumber ?? null,
+          rangePureGrams: ctx.rangeBasis ? fix(new Decimal(ctx.rangeBasis.pureGrams)) : null,
           fromOrderId: input.fromOrderId || null,
           prepChanges: input.fromOrderId ? JSON.stringify(input.prepChanges ?? []) : null,
           idempotencyKey: input.idempotencyKey || null,

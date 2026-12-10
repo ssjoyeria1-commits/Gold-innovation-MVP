@@ -2,7 +2,8 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { formatGrams } from "@/domain/grams";
-import { computeDelivery, formatCOP, tableApplies, type PendingOrderItem, type RateInfo, type RawDeliveryLine } from "@/domain/deliveries";
+import { computeDelivery, formatCOP, tableApplies, type PendingOrderItem, type RangeBasis, type RateInfo, type RawDeliveryLine } from "@/domain/deliveries";
+import { RangeNotice } from "@/app/mano-de-obra/entregas/delivery-form";
 import { describeChange, prepChanges, type DeliveringLine } from "@/domain/prep";
 import { parseDecimalInput } from "@/domain/receipts";
 import { btn, Field, inputClass, Notice, Panel } from "@/components/ui";
@@ -22,6 +23,7 @@ export function PrepDeliveryForm({
   rates,
   orderItems,
   balance,
+  rangeBasis,
   users,
   today,
   idempotencyKey,
@@ -32,6 +34,7 @@ export function PrepDeliveryForm({
   rates: Record<string, RateInfo>;
   orderItems: Record<string, PendingOrderItem>;
   balance: string;
+  rangeBasis: RangeBasis | null;
   users: Option[];
   today: string;
   idempotencyKey: string;
@@ -52,12 +55,12 @@ export function PrepDeliveryForm({
     const raw: RawDeliveryLine[] = lines
       .filter((l) => !l.excluded)
       .map((l) => ({ categoryId: l.categoryId, orderItemId: l.orderItemId, quantity: l.quantity, weighMode: "TOTAL", grams: l.grams, manualRate: l.manualRate, prepId: l.prepId }));
-    return computeDelivery(raw, { rates, balance, orderItems });
-  }, [lines, rates, balance, orderItems]);
+    return computeDelivery(raw, { rates, balance, orderItems, rangeBasis });
+  }, [lines, rates, balance, orderItems, rangeBasis]);
   const changes = useMemo(() => prepChanges(prepared, lines), [prepared, lines]);
   const changedPrep = new Set(lines.filter((l, i) => l.prepId && (l.excluded || l.quantity !== String(prepared[i]?.quantity) || !parseDecimalInput(l.grams)?.eq(prepared[i]?.grams ?? "0"))).map((l) => l.prepId));
   const anyRate = Object.values(rates)[0];
-  const outOfRange = calc.totalGrams.gt(0) && anyRate && !tableApplies(calc.totalGrams, anyRate);
+  const outOfRange = !!anyRate && !(rangeBasis && tableApplies(rangeBasis.pureGrams, anyRate));
   const keptIndex = (l: Line) => kept.indexOf(l);
   const lineErr = (l: Line) => {
     const k = keptIndex(l);
@@ -118,7 +121,7 @@ export function PrepDeliveryForm({
                       <input id={`g-${i}`} inputMode="decimal" className={inputClass} value={l.grams} onChange={(ev) => update(i, { grams: ev.target.value })} />
                     </Field>
                     {outOfRange && (
-                      <Field id={`r-${i}`} label="Tarifa manual (COP/g)" error={e?.manualRate} hint="Fuera del rango 80 a 150 g">
+                      <Field id={`r-${i}`} label="Tarifa manual (COP/g)" error={e?.manualRate} hint="La tabla no aplica a esta recepción">
                         <input id={`r-${i}`} inputMode="numeric" className={inputClass} value={l.manualRate} onChange={(ev) => update(i, { manualRate: ev.target.value })} placeholder="Ej.: 45.000" />
                       </Field>
                     )}
@@ -191,7 +194,7 @@ export function PrepDeliveryForm({
         </dl>
       </Panel>
 
-      {outOfRange && <Notice tone="aviso">La entrega suma {g(calc.totalGrams.toString())}, fuera del rango de la tabla (80 a 150 g): escriba la tarifa por gramo de cada pieza.</Notice>}
+      {anyRate && <RangeNotice rangeBasis={rangeBasis} range={`${g(String(anyRate.minGrams))} a ${g(String(anyRate.maxGrams))}`} inRange={!outOfRange} />}
       {calc.globalErrors.map((m) => <Notice key={m} tone="error">{m}</Notice>)}
       {state.message && <Notice tone="error">{state.message}</Notice>}
 

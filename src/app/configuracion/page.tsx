@@ -52,7 +52,7 @@ async function Valores() {
         </Panel>
         <Panel title="Tarifas de mano de obra" actions={<Badge tone="neutro">COP por gramo</Badge>}>
           <p className="border-b border-borde px-5 py-3 text-[13px] text-texto-2">
-            Tabla de Gold Innovation para oro puro. Solo aplica si la entrega suma entre el mínimo y el máximo de gramos; fuera de ese rango se pide la tarifa a mano.
+            Tabla de Gold Innovation para oro puro. Aplica cuando la recepción de donde sale el oro tuvo entre el mínimo y el máximo de gramos de oro puro (las entregas gastan las recepciones en orden de llegada); fuera de ese rango se pide la tarifa a mano.
           </p>
           <ul>
             {tariffs.filter((c) => c.current).map((c) => (

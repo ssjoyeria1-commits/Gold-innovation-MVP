@@ -1,6 +1,6 @@
 import { formatGrams } from "@/domain/grams";
 import { formatCOP, ORDER_STATUS, type OrderStatus } from "@/domain/deliveries";
-import { DOCUMENT_TITLE, NON_FISCAL_NOTICE, type DocumentSnapshot } from "@/domain/documents";
+import { DOCUMENT_TITLE, NON_FISCAL_NOTICE, rateNote, type DocumentSnapshot } from "@/domain/documents";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 /** Hoja del comprobante en HTML (vista previa e impresión). Se dibuja solo con el contenido congelado. */
@@ -116,9 +116,7 @@ export function DocumentSheet({ s, reverted }: { s: DocumentSnapshot; reverted?:
 
         <div className="flex flex-col gap-1 text-[11.5px] text-texto-2">
           <p>
-            {s.totales.rateInRange
-              ? "Mano de obra calculada con la tabla de tarifas por gramo de cada categoría (rango de 80 a 150 g por entrega)."
-              : "La entrega quedó fuera del rango de la tabla de tarifas; se usaron tarifas por gramo acordadas manualmente."}
+            {rateNote(s.totales, (v) => formatGrams(v))}
           </p>
           {s.regla.provisional && <p>Saldos en gramos de joyería calculados con regla provisional (gramos puros × {s.regla.factor.replace(".", ",")}), pendiente de confirmar.</p>}
           {s.entrega.notes && <p>Observaciones: {s.entrega.notes}</p>}

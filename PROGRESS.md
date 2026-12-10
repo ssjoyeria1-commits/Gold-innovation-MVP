@@ -122,6 +122,14 @@ Pruebas ejecutadas (10/12/2026):
 - `npm run test:e2e`: 35 recorridos pasan, 5 nuevos (búsqueda por antigüedad, separar y quitar, aviso y hoja, entrega sin cambios con comprobante, entrega con cambios aprobados, celular sin desbordes).
 - `npm run typecheck`, `npx eslint .`, `npm run build`: sin errores.
 
+## Ajuste: rango de tarifas según el oro puro recibido (10/12/2026)
+
+- D-33: la tabla aplica según el oro puro de la recepción de donde sale el oro (orden de llegada), no según el total de la entrega. `sourceReceipt` en `src/domain/deliveries.ts`, `receiptSource` en `src/server/deliveries.ts`; campos `rangeReceipt` y `rangePureGrams` en `Delivery` (migración `rango_por_recepcion`).
+- Formularios de entrega y de «Entregar lo preparado» muestran de qué recepción sale el oro y si aplica la tabla; comprobante (HTML y PDF) lo explica.
+- Recepción: aviso por debajo de 80 g puros (mínima) y por encima de 150 g puros.
+- Semilla: recepciones de ejemplo de al menos 80 g puros (Esmeralda 85 g, Santa Fe 90 y 85 g, María Fernanda 81,7 g).
+- Pruebas: `npm test` 117 pasan; `npm run test:e2e` 35 pasan; typecheck, eslint y build sin errores.
+
 ## Fase 7 propuesta: preparación de la demostración
 
 Revisión de diseño, estados vacíos, errores, accesibilidad y responsive en todas las pantallas; botón explícito para reiniciar la demo (solo con datos de demostración, nunca datos reales); semilla y guion comercial completo; README con instalación, ejecución y reinicio; ejecución de toda la suite y recorrido completo del guion.

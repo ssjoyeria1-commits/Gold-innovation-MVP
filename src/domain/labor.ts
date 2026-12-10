@@ -1,6 +1,7 @@
 /**
  * Categorías y tarifas reales de mano de obra (imagen de Gold Innovation, 09/12/2026).
- * "Oro puro, 80 gramos a 150 gramos": la tabla solo aplica si la entrega suma ese rango (D-15).
+ * "Oro puro, 80 gramos a 150 gramos": la tabla aplica si la recepción de donde sale el oro tuvo ese oro puro (D-33).
+ * La recepción mínima es de 80 g puros.
  */
 export const LABOR_RANGE = { minGrams: "80", maxGrams: "150" } as const;
 

@@ -4,7 +4,8 @@
  *
  * - Cada línea: categoría, cantidad y peso real (por pieza o total). Total entregado = suma de líneas (D-04).
  * - Mano de obra = gramos de la línea × tarifa por gramo de su categoría (D-11).
- * - La tabla de tarifas solo aplica si la entrega suma entre 80 y 150 g; fuera del rango se exige tarifa manual (D-15).
+ * - La tabla de tarifas aplica si la recepción de donde sale el oro tuvo entre 80 y 150 g de oro puro; las entregas
+ *   gastan las recepciones en orden de llegada. Fuera del rango, o sin recepción, se exige tarifa manual (D-33).
  * - Sobreentrega bloqueada: el total no puede superar el saldo pendiente.
  */
 import Decimal from "decimal.js";
@@ -51,8 +52,15 @@ export interface PendingOrderItem {
   label: string;
 }
 
+/** Recepción de donde sale el oro de la entrega: su oro puro decide si aplica la tabla de tarifas (D-33). */
+export interface RangeBasis {
+  receiptNumber: string;
+  pureGrams: Decimal.Value;
+}
+
 export interface DeliveryContext {
   rates: Record<string, RateInfo>; // por categoryId
+  rangeBasis?: RangeBasis | null; // sin recepción con saldo, la tarifa es manual
   balance: Decimal.Value; // saldo pendiente del cliente antes de entregar
   orderItems: Record<string, PendingOrderItem>; // ítems de pedidos abiertos del cliente
 }
@@ -80,7 +88,7 @@ export interface ComputedDeliveryLine {
 const G = (d: Decimal) => d.toDecimalPlaces(STORED_DECIMALS, Decimal.ROUND_HALF_UP);
 const COP = (d: Decimal) => d.toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
 
-/** ¿La tabla de tarifas aplica para este total? (rango inclusivo). */
+/** ¿La tabla de tarifas aplica para estos gramos de oro puro recibidos? (rango inclusivo). */
 export function tableApplies(total: Decimal.Value, rate: Pick<RateInfo, "minGrams" | "maxGrams">) {
   const t = new Decimal(total);
   return t.gte(rate.minGrams) && t.lte(rate.maxGrams);
@@ -132,7 +140,7 @@ export function computeDelivery(lines: RawDeliveryLine[], ctx: DeliveryContext) 
   const totalGrams = parsed.reduce((s, p) => s.add(p.total), new Decimal(0));
   const totalPieces = parsed.reduce((s, p) => s + p.qty, 0);
 
-  // 3) Tarifas: la tabla aplica si el total de la entrega está en su rango; si no, tarifa manual.
+  // 3) Tarifas: la tabla aplica si el oro puro de la recepción de donde sale el oro está en su rango; si no, tarifa manual.
   const computed: ComputedDeliveryLine[] = [];
   let anyOutOfRange = false;
   for (const p of parsed) {
@@ -140,14 +148,14 @@ export function computeDelivery(lines: RawDeliveryLine[], ctx: DeliveryContext) 
     const rate = ctx.rates[p.raw.categoryId];
     let rateApplied: Decimal;
     let rateSource: "TABLA" | "MANUAL";
-    if (tableApplies(totalGrams, rate)) {
+    if (ctx.rangeBasis && tableApplies(ctx.rangeBasis.pureGrams, rate)) {
       rateApplied = new Decimal(rate.ratePerGram);
       rateSource = "TABLA";
     } else {
       anyOutOfRange = true;
       const m = parseCOP(p.raw.manualRate);
       if (!m || m.lt(0)) {
-        errors[p.i] = { ...errors[p.i], manualRate: "Fuera del rango de la tabla: escriba la tarifa por gramo" };
+        errors[p.i] = { ...errors[p.i], manualRate: "La tabla no aplica: escriba la tarifa por gramo" };
         continue;
       }
       rateApplied = COP(m);
@@ -216,4 +224,25 @@ export function orderNumber(n: number) {
 }
 export function deliveryNumber(n: number) {
   return `EN-${String(n).padStart(6, "0")}`;
+}
+
+/** Una recepción confirmada vigente, en orden de llegada. */
+export interface ReceiptLot {
+  number: string;
+  pureGrams: Decimal.Value;
+  committedGrams: Decimal.Value;
+}
+
+/**
+ * Recepción de donde sale el oro de la próxima entrega: las entregas gastan las recepciones en orden de llegada
+ * (la más antigua primero). `delivered` = gramos ya entregados (netos de reversiones). Sin saldo en ninguna, null.
+ */
+export function sourceReceipt(lots: ReceiptLot[], delivered: Decimal.Value): (ReceiptLot & { remaining: Decimal }) | null {
+  let used = new Decimal(delivered);
+  for (const l of lots) {
+    const c = new Decimal(l.committedGrams);
+    if (used.lt(c)) return { ...l, remaining: c.sub(used) };
+    used = used.sub(c);
+  }
+  return null;
 }
