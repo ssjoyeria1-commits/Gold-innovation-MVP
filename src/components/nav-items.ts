@@ -23,7 +23,7 @@ export const NAV: NavGroup[] = [
   {
     items: [
       { href: "/documentos", label: "Documentos" },
-      { href: "/reportes", label: "Reportes", phase: 6 },
+      { href: "/reportes", label: "Reportes" },
       { href: "/configuracion", label: "Configuración" },
     ],
   },

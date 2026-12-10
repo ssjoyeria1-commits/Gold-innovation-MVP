@@ -8,6 +8,10 @@ import { listReceipts } from "@/server/receipts";
 import { listDeliveries } from "@/server/deliveries";
 import { reservedByClient } from "@/server/orders";
 import { receivables } from "@/server/wholesale";
+import { periodReport } from "@/server/reports";
+import { periodFrom } from "@/domain/reports";
+import { todayBogota } from "@/domain/receipts";
+import { PeriodFilter } from "@/components/period-filter";
 import { formatCOP } from "@/domain/deliveries";
 import Decimal from "decimal.js";
 import { formatGrams } from "@/domain/grams";
@@ -15,7 +19,9 @@ import { GramTiles } from "@/components/gram-tiles";
 import { formatDate, formatInt } from "@/lib/format";
 import { Badge, EmptyState, LinkButton, PageHeader, Panel, Skeleton, StatTile } from "@/components/ui";
 
-export default function InicioPage() {
+type SP = { periodo?: string; desde?: string; hasta?: string };
+
+export default function InicioPage({ searchParams }: PageProps<"/">) {
   return (
     <>
       <PageHeader
@@ -32,14 +38,17 @@ export default function InicioPage() {
         }
       />
       <Suspense fallback={<Panel><Skeleton rows={3} /></Panel>}>
-        <Indicadores />
+        <Indicadores searchParams={searchParams as Promise<SP>} />
       </Suspense>
     </>
   );
 }
 
-async function Indicadores() {
+async function Indicadores({ searchParams }: { searchParams: Promise<SP> }) {
   await connection();
+  const period = periodFrom(await searchParams, todayBogota());
+  const flujo = await periodReport(period);
+  const qs = new URLSearchParams({ desde: period.from, hasta: period.to }).toString();
   const [s, recientes, accounts, receipts, deliveries, reservedMap, cartera] = await Promise.all([
     clientStats(),
     recentClients(5),
@@ -70,6 +79,19 @@ async function Indicadores() {
         ))}
       </section>
 
+      <Panel
+        title="Movimiento del período"
+        actions={<Link href={`/reportes?${qs}`} className="text-sm text-oro-profundo hover:underline">Ver reporte completo</Link>}
+      >
+        <PeriodFilter basePath="/" period={period} preset={period.preset} />
+        <div className="grid grid-cols-2 gap-px bg-borde lg:grid-cols-4">
+          <StatTile label="Oro puro recibido" value={formatGrams(flujo.flows.pure.toString())} hint={`${flujo.flows.receipts} recepciones`} />
+          <StatTile label="Joyería entregada" value={formatGrams(flujo.grams.delivered.toString())} hint={`${flujo.flows.deliveries} entregas · ${formatCOP(flujo.flows.labor)} mano de obra`} />
+          <StatTile label="Vendido a mayoristas" value={formatCOP(flujo.money.sold)} hint={`${flujo.money.sales} ventas`} />
+          <StatTile label="Cobrado (abonos)" value={formatCOP(flujo.money.collected)} hint={`${flujo.money.payments} abonos`} />
+        </div>
+        <p className="border-t border-borde px-5 py-3 text-[13px] text-texto-2">Flujos entre las fechas elegidas. Los saldos de abajo son acumulados a hoy.</p>
+      </Panel>
       <Panel
             title="Cuenta en gramos (mano de obra)"
             actions={<span className="text-[13px] text-texto-2">Saldos acumulados a la fecha</span>}

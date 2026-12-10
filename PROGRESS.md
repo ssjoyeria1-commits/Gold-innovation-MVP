@@ -93,6 +93,21 @@ Pruebas ejecutadas (10/12/2026):
 
 Criterio de salida de la Fase 5: cumplido.
 
-## Fase 6 propuesta: dashboard y reportes
+## Fase 6: panel y reportes (terminada el 10/12/2026)
 
-Selector de período y filtro por cliente en Inicio y Reportes; indicadores conectados a datos reales separando flujos del período (recibido, entregado, vendido, cobrado) de saldos a la fecha de corte; historial unificado por cliente; exportación CSV de recepciones, entregas, ventas, abonos y cartera; vista de conciliación que compara indicadores con el libro de movimientos.
+Implementado:
+- Reglas puras `src/domain/reports.ts`: períodos (hoy, 7 días, este mes, mes anterior, este año o fechas), flujos y saldos en gramos desde el libro, cartera en pesos a cualquier fecha, CSV.
+- `src/server/reports.ts`: reporte por período y cliente con saldos al inicio y al corte, tabla por cliente y 7 comprobaciones de conciliación; historial unificado del cliente.
+- Pantallas: Reportes (filtros por período y cliente, flujos, saldos, por cliente, conciliación, exportación CSV); Inicio con "Movimiento del período" y selector; pestaña Actividad en la ficha del cliente (ambas líneas en orden).
+- CSV: saldos por cliente, movimientos en gramos, recepciones, entregas, ventas y abonos (`/reportes/csv/[tipo]`).
+
+Pruebas ejecutadas (10/12/2026):
+- `npm test`: 105 pruebas pasan, 7 nuevas: períodos, flujos y saldos en gramos (103,5 − 65 + 25 = 63,5), cartera con anulaciones e identidad exacta, CSV, guion completo con conciliación total, período anterior sin flujos, filtro por cliente.
+- `npm run test:e2e`: 30 recorridos pasan, 4 nuevos (conciliación "Todo cuadra", filtros por cliente y fechas con período anterior, descarga CSV, actividad del cliente, Inicio con período y vista móvil).
+- `npm run typecheck`, `npx eslint .`, `npm run build`: sin errores.
+
+Criterio de salida de la Fase 6: cumplido.
+
+## Fase 7 propuesta: preparación de la demostración
+
+Revisión de diseño, estados vacíos, errores, accesibilidad y responsive en todas las pantallas; botón explícito para reiniciar la demo (solo con datos de demostración, nunca datos reales); semilla y guion comercial completo; README con instalación, ejecución y reinicio; ejecución de toda la suite y recorrido completo del guion.

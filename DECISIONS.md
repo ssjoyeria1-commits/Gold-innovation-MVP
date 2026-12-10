@@ -28,6 +28,10 @@ Registro de decisiones aprobadas por el responsable (Simon Gonzalez). Las hipót
 | D-22 | 10/12/2026 | Venta mayorista por pieza en COP enteros, sin IVA ni descuentos automáticos. El precio se toma del catálogo y puede ajustarse al acordado; la venta guarda precio de catálogo y acordado, así que editar el catálogo no cambia ventas anteriores. | Provisional |
 | D-23 | 10/12/2026 | Saldo por cobrar = total − abonos vigentes, siempre calculado. Un abono no puede superar el saldo (sin saldos a favor ni anticipos). Abonos y despachos no se borran: se anulan o revierten con motivo. Una venta solo se anula sin abonos ni despachos vigentes. | Provisional |
 | D-24 | 10/12/2026 | Despacho independiente del pago: se pueden despachar piezas aunque falte por cobrar, porque la política de crédito no está definida. Sobredespacho bloqueado por línea. | Provisional, por confirmar con Gold |
+| D-25 | 10/12/2026 | Reportes separan FLUJOS del período (recibido, entregado, vendido, cobrado) de SALDOS al inicio y a la fecha de corte. Períodos en hora de Colombia, "hasta" inclusivo. Se comprueba siempre saldo inicial + flujos = saldo al corte, en gramos y en pesos por separado. | Técnica |
+| D-26 | 10/12/2026 | Una anulación (de venta, abono, recepción o entrega) cuenta en la fecha en que se hizo, nunca antes de la operación que anula; así cualquier saldo histórico se reconstruye y los reportes pasados no cambian. | Técnica |
+| D-27 | 10/12/2026 | CSV para Excel en español: separador punto y coma, coma decimal, UTF-8 con BOM, fechas DD/MM/AAAA, montos COP sin separador de miles. | Técnica |
+| D-28 | 10/12/2026 | La app no se publica en ningún hosting ni se comparte hasta que los clientes la aprueben (Simon). El link de prueba privado es la forma de mostrarla. | Aprobada |
 
 ## Regla de trabajo
 

@@ -22,6 +22,7 @@ import { orderTone } from "@/app/mano-de-obra/pedidos/status";
 import { DELIVERY_STATUS, deliveryTone, type DeliveryStatus } from "@/app/mano-de-obra/entregas/status";
 import { listSales, receivables } from "@/server/wholesale";
 import { SalesTable } from "@/app/mayoristas/sales-table";
+import { clientTimeline } from "@/server/reports";
 import { StatTile } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Ficha de cliente" };
@@ -34,6 +35,7 @@ const TABS = [
   { id: "entregas", label: "Entregas" },
   { id: "documentos", label: "Documentos" },
   { id: "ventas", label: "Ventas (COP)" },
+  { id: "actividad", label: "Actividad" },
   { id: "historial", label: "Historial" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -67,6 +69,7 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
   ]);
   const [wholesale, sales] = await Promise.all([receivables(id), tab === "ventas" ? listSales({ clientId: id }) : Promise.resolve([])]);
   const cartera = wholesale.rows[0];
+  const timeline = tab === "actividad" ? await clientTimeline(id) : [];
   const reserved = reservedMap.get(id) ?? 0;
   const account = accounts.get(id);
   const line = c.businessLine as BusinessLine;
@@ -380,6 +383,31 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
             <EmptyState title="Sin ventas">{hasWholesale ? "Las ventas por pieza, sus abonos y el saldo por cobrar aparecerán aquí." : "Este cliente es solo de mano de obra. Cambie su línea a «Ambas» para venderle."}</EmptyState>
           ) : (
             <SalesTable rows={sales} showClient={false} />
+          )}
+        </Panel>
+      )}
+
+      {tab === "actividad" && (
+        <Panel title="Actividad en ambas líneas" actions={<Link href={`/reportes?cliente=${c.id}&periodo=anio`} className="text-sm text-oro-profundo hover:underline">Reporte del cliente</Link>}>
+          {timeline.length === 0 ? (
+            <EmptyState title="Sin actividad">Recepciones, entregas, pedidos, ventas, abonos y despachos aparecerán aquí en orden.</EmptyState>
+          ) : (
+            <ol>
+              {timeline.map((e, i) => (
+                <li key={i} className="border-b border-borde-suave last:border-0">
+                  <Link href={e.href} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-fondo">
+                    <span className="min-w-0">
+                      <span className={`block font-medium ${e.struck ? "text-texto-2 line-through" : ""}`}>{e.title} · <span className="cifra">{e.number}</span></span>
+                      <span className="text-[13px] text-texto-2">{formatDate(e.at)}{e.note ? ` · ${e.note}` : ""}</span>
+                    </span>
+                    <span className="cifra flex gap-3 text-right font-semibold">
+                      {e.grams && !e.grams.isZero() && <span className={e.struck ? "text-texto-2 line-through" : e.grams.isNeg() ? "text-error" : "text-exito"}>{e.grams.isNeg() ? "−" : "+"}{formatGrams(e.grams.abs().toString())}</span>}
+                      {e.cop && !e.cop.isZero() && <span className={e.struck ? "text-texto-2 line-through" : ""}>{e.cop.isNeg() ? "−" : "+"}{formatCOP(e.cop.abs().toString())} <span className="text-xs font-normal text-texto-2">por cobrar</span></span>}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
           )}
         </Panel>
       )}
