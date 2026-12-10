@@ -77,6 +77,22 @@ Pruebas ejecutadas (09/12/2026):
 
 Criterio de salida de la Fase 4: cumplido.
 
-## Fase 5 propuesta: mayoristas
+## Fase 5: mayoristas (terminada el 10/12/2026)
 
-Catálogo de productos con precio por pieza en COP, ventas a clientes mayoristas o de ambas líneas, entregas de la venta, pagos parciales (abonos) y saldo por cobrar en COP, separado por completo de la cuenta en gramos.
+Implementado:
+- Esquema: `Product`, `WholesaleSale`, `WholesaleSaleItem`, `WholesalePayment`, `WholesaleDispatch`, `WholesaleDispatchItem` (migración `mayoristas`). Consecutivos PR-, VM-, AB-, DM-.
+- Reglas puras `src/domain/wholesale.ts`: total por pieza, saldo = total − abonos vigentes, estados de pago y de despacho, abono sin superar el saldo, despacho sin superar lo pendiente.
+- Servicios `src/server/wholesale.ts`: catálogo (crear, editar, activar), venta idempotente, abonos idempotentes y su anulación, despachos parciales y su reversión, anulación de venta, cartera por cliente. Ninguno toca `GramLedger` (D-21).
+- Pantallas: Mayoristas › Cartera (vendido, abonado, por cobrar, cartera por cliente, últimos abonos); Ventas (filtros por cobrar, pagadas, anuladas); Nueva venta con total en vivo; detalle con abonos y despachos; Catálogo con alta y edición. Ficha del cliente con cuenta mayorista y pestaña Ventas (COP); Inicio con la cartera en sección aparte.
+- Semilla: 6 productos con precios ficticios y una venta a Distribuidora Brillo del Caribe ($9.550.000, abono de $3.000.000, saldo $6.550.000, despacho parcial).
+
+Pruebas ejecutadas (10/12/2026):
+- `npm test`: 98 pruebas pasan, 15 nuevas: total sin IVA, validaciones, saldo con abonos anulados, abono mayor al saldo bloqueado, venta con abono parcial sin cambiar el saldo en gramos (103,5 g y libro conciliado), abono idempotente en doble clic simultáneo, anulación de abono, solo clientes mayoristas, despacho parcial y reversión, catálogo que no altera ventas, anulación de venta.
+- `npm run test:e2e`: 26 recorridos pasan, 5 nuevos (catálogo; venta 4.400.000 con abono 1.500.000 → saldo 2.900.000 y 103,5 g intactos; despacho parcial; anulación de abono; cartera y vista móvil).
+- `npm run typecheck`, `npx eslint .`, `npm run build`: sin errores.
+
+Criterio de salida de la Fase 5: cumplido.
+
+## Fase 6 propuesta: dashboard y reportes
+
+Selector de período y filtro por cliente en Inicio y Reportes; indicadores conectados a datos reales separando flujos del período (recibido, entregado, vendido, cobrado) de saldos a la fecha de corte; historial unificado por cliente; exportación CSV de recepciones, entregas, ventas, abonos y cartera; vista de conciliación que compara indicadores con el libro de movimientos.

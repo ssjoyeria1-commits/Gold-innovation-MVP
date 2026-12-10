@@ -12,7 +12,14 @@ export const NAV: NavGroup[] = [
       { href: "/mano-de-obra/saldos", label: "Saldos en gramos" },
     ],
   },
-  { label: "Mayoristas", items: [{ href: "/mayoristas", label: "Catálogo y ventas", phase: 5 }] },
+  {
+    label: "Mayoristas",
+    items: [
+      { href: "/mayoristas", label: "Cartera" },
+      { href: "/mayoristas/ventas", label: "Ventas" },
+      { href: "/mayoristas/catalogo", label: "Catálogo" },
+    ],
+  },
   {
     items: [
       { href: "/documentos", label: "Documentos" },

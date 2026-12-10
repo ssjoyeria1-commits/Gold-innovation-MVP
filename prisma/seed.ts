@@ -9,6 +9,7 @@ import { computeLines, receiptDate, receiptNumber } from "../src/domain/receipts
 import { computeDelivery, deliveryNumber, orderNumber } from "../src/domain/deliveries";
 import { DEFAULT_LABOR_TABLE, LABOR_RANGE } from "../src/domain/labor";
 import { issueDocumentInTx } from "../src/server/document-issue";
+import { computeSale, dispatchNumber, paymentNumber, productCode, saleNumber } from "../src/domain/wholesale";
 
 const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }) });
 
@@ -176,7 +177,46 @@ async function main() {
     await db.$transaction((tx) => issueDocumentInTx(tx, d.id));
   }
 
-  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios, ${await db.goldReceipt.count()} recepciones, ${await db.laborCategory.count()} categorías, ${await db.order.count()} pedidos, ${await db.delivery.count()} entregas, ${await db.deliveryDocument.count()} comprobantes.`);
+  // Catálogo mayorista con precios FICTICIOS por pieza (COP, sin IVA) y una venta con abono parcial.
+  const catalog = [
+    { reference: "CAD-GU-45", name: "Cadena gucci 45 cm", category: "Cadenas", fineness: "750", weightGrams: "6.2", price: "1850000" },
+    { reference: "CAD-RU-50", name: "Cadena rústica 50 cm", category: "Cadenas", fineness: "750", weightGrams: "8.5", price: "2450000" },
+    { reference: "TOP-LI-04", name: "Topos lisos 4 mm", category: "Topos", fineness: "750", weightGrams: "0.9", price: "420000" },
+    { reference: "CAN-ME-20", name: "Candongas medianas 20 mm", category: "Candongas", fineness: "750", weightGrams: "3.1", price: "980000" },
+    { reference: "ANI-EN-01", name: "Anillo con engaste solitario", category: "Anillos", fineness: "750", weightGrams: "3.8", price: "1650000" },
+    { reference: "DIJ-CR-01", name: "Dije corona Since 2009", category: "Dijes", fineness: "750", weightGrams: "2.2", price: "760000" },
+  ];
+  for (const p of catalog) {
+    if (await db.product.findUnique({ where: { reference: p.reference } })) continue;
+    await db.product.create({ data: { ...p, code: productCode((await db.product.count()) + 1), notes: "Precio ficticio para la demostración" } });
+  }
+  const brillo = await db.client.findUnique({ where: { idNumber: "900000004-4" } });
+  if (brillo && !(await db.wholesaleSale.findUnique({ where: { idempotencyKey: "seed-vm-1" } }))) {
+    const products = Object.fromEntries((await db.product.findMany()).map((p) => [p.reference, { id: p.id, reference: p.reference, name: p.name, price: p.price.toString(), active: p.active }]));
+    const calc = computeSale([
+      { productId: products["CAD-GU-45"].id, quantity: "3", unitPrice: "1850000" },
+      { productId: products["TOP-LI-04"].id, quantity: "10", unitPrice: "400000" },
+    ], Object.fromEntries(Object.values(products).map((p) => [p.id, p])));
+    const sale = await db.wholesaleSale.create({
+      data: {
+        number: saleNumber((await db.wholesaleSale.count()) + 1), clientId: brillo.id, soldAt: receiptDate("2026-12-06"), total: calc.total.toString(),
+        responsibleId: admin.id, idempotencyKey: "seed-vm-1", notes: "Datos de ejemplo",
+        items: { create: calc.computed.map((l) => ({ line: l.line, productId: l.productId, reference: l.reference, name: l.name, quantity: l.quantity, catalogPrice: l.catalogPrice.toString(), unitPrice: l.unitPrice.toString(), subtotal: l.subtotal.toString() })) },
+      },
+      include: { items: true },
+    });
+    await db.wholesalePayment.create({
+      data: { number: paymentNumber((await db.wholesalePayment.count()) + 1), saleId: sale.id, amount: "3000000", method: "TRANSFERENCIA", paidAt: receiptDate("2026-12-07"), reference: "Transferencia de ejemplo", responsibleId: admin.id, idempotencyKey: "seed-ab-1" },
+    });
+    await db.wholesaleDispatch.create({
+      data: {
+        number: dispatchNumber((await db.wholesaleDispatch.count()) + 1), saleId: sale.id, dispatchedAt: receiptDate("2026-12-07"), responsibleId: admin.id, idempotencyKey: "seed-dm-1", notes: "Primer envío",
+        items: { create: [{ saleItemId: sale.items[0].id, quantity: 3 }] },
+      },
+    });
+  }
+
+  console.log(`Semilla lista: ${await db.client.count()} clientes, ${await db.user.count()} usuarios, ${await db.goldReceipt.count()} recepciones, ${await db.laborCategory.count()} categorías, ${await db.order.count()} pedidos, ${await db.delivery.count()} entregas, ${await db.deliveryDocument.count()} comprobantes, ${await db.product.count()} productos, ${await db.wholesaleSale.count()} ventas mayoristas.`);
 }
 
 main().finally(() => db.$disconnect());

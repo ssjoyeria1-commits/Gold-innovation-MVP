@@ -34,6 +34,7 @@ model Client {
   ledger         GramLedger[]
   orders         Order[]
   deliveries     Delivery[]
+  sales          WholesaleSale[]
 
   @@index([name])
   @@index([phone])
@@ -53,6 +54,9 @@ model User {
   receipts       GoldReceipt[] @relation("ReceiptResponsible")
   deliveries     Delivery[]    @relation("DeliveryResponsible")
   ledgerEntries  GramLedger[]
+  sales          WholesaleSale[]     @relation("SaleResponsible")
+  payments       WholesalePayment[]  @relation("PaymentResponsible")
+  dispatches     WholesaleDispatch[] @relation("DispatchResponsible")
 }
 
 /// Configuración versionada: un cambio crea una versión nueva, nunca edita la anterior.
@@ -289,4 +293,121 @@ model DeliveryDocument {
   snapshot    String // JSON con empresa, cliente, piezas, pedidos, saldos y mano de obra tal como se emitieron
   checksum    String // sha256 del snapshot: comprueba que no cambió
   createdAt   DateTime @default(now())
+}
+
+// ───────────────────────── Mayoristas (Fase 5) ─────────────────────────
+// Todo en pesos colombianos (COP, enteros). Ningún modelo de esta sección toca GramLedger:
+// la cuenta en gramos y la cuenta en dinero de un cliente "Ambos" van por separado (D-21).
+
+/// Catálogo mayorista: precio de venta por pieza en COP. Sin IVA, descuentos ni precio por gramo (D-03).
+model Product {
+  id          String   @id @default(cuid())
+  code        String   @unique // PR-0001
+  reference   String   @unique
+  name        String
+  category    String
+  fineness    String? // ley informativa, p. ej. 750
+  weightGrams Decimal? // peso de referencia por pieza, informativo
+  price       Decimal // COP por pieza, entero
+  active      Boolean  @default(true)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  saleItems   WholesaleSaleItem[]
+
+  @@index([active, name])
+}
+
+/// Venta mayorista: piezas con precio acordado. El saldo por cobrar = total − abonos vigentes.
+model WholesaleSale {
+  id             String    @id @default(cuid())
+  number         String    @unique // VM-000001
+  client         Client    @relation(fields: [clientId], references: [id])
+  clientId       String
+  soldAt         DateTime
+  status         String    @default("ACTIVA") // ACTIVA | ANULADA
+  total          Decimal // COP, suma de las líneas, congelado al crear
+  notes          String?
+  responsible    User?     @relation("SaleResponsible", fields: [responsibleId], references: [id])
+  responsibleId  String?
+  idempotencyKey String?   @unique
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  items          WholesaleSaleItem[]
+  payments       WholesalePayment[]
+  dispatches     WholesaleDispatch[]
+
+  @@index([clientId, status])
+}
+
+/// Línea de venta: copia de referencia y nombre del producto y precio acordado (no cambia si cambia el catálogo).
+model WholesaleSaleItem {
+  id            String        @id @default(cuid())
+  sale          WholesaleSale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  saleId        String
+  line          Int
+  product       Product       @relation(fields: [productId], references: [id])
+  productId     String
+  reference     String
+  name          String
+  quantity      Int
+  catalogPrice  Decimal // precio de catálogo en el momento de la venta
+  unitPrice     Decimal // precio acordado por pieza
+  subtotal      Decimal
+  dispatchItems WholesaleDispatchItem[]
+
+  @@unique([saleId, line])
+}
+
+/// Abono (pago parcial o total). No se borra: se anula con motivo y deja de contar.
+model WholesalePayment {
+  id             String        @id @default(cuid())
+  number         String        @unique // AB-000001
+  sale           WholesaleSale @relation(fields: [saleId], references: [id])
+  saleId         String
+  amount         Decimal // COP, entero > 0
+  method         String // EFECTIVO | TRANSFERENCIA | CONSIGNACION | OTRO
+  paidAt         DateTime
+  reference      String?
+  notes          String?
+  status         String        @default("VIGENTE") // VIGENTE | ANULADO
+  responsible    User?         @relation("PaymentResponsible", fields: [responsibleId], references: [id])
+  responsibleId  String?
+  idempotencyKey String?       @unique
+  reversedAt     DateTime?
+  reversalReason String?
+  createdAt      DateTime      @default(now())
+
+  @@index([saleId, status])
+}
+
+/// Despacho de piezas vendidas. Puede ser parcial; se revierte con motivo.
+model WholesaleDispatch {
+  id             String        @id @default(cuid())
+  number         String        @unique // DM-000001
+  sale           WholesaleSale @relation(fields: [saleId], references: [id])
+  saleId         String
+  dispatchedAt   DateTime
+  status         String        @default("CONFIRMADO") // CONFIRMADO | REVERTIDO
+  notes          String?
+  responsible    User?         @relation("DispatchResponsible", fields: [responsibleId], references: [id])
+  responsibleId  String?
+  idempotencyKey String?       @unique
+  reversedAt     DateTime?
+  reversalReason String?
+  createdAt      DateTime      @default(now())
+  items          WholesaleDispatchItem[]
+
+  @@index([saleId, status])
+}
+
+model WholesaleDispatchItem {
+  id         String            @id @default(cuid())
+  dispatch   WholesaleDispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  dispatchId String
+  saleItem   WholesaleSaleItem @relation(fields: [saleItemId], references: [id])
+  saleItemId String
+  quantity   Int
 }

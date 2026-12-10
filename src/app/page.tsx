@@ -7,12 +7,13 @@ import { gramAccounts, sumAccounts } from "@/server/ledger";
 import { listReceipts } from "@/server/receipts";
 import { listDeliveries } from "@/server/deliveries";
 import { reservedByClient } from "@/server/orders";
+import { receivables } from "@/server/wholesale";
 import { formatCOP } from "@/domain/deliveries";
 import Decimal from "decimal.js";
 import { formatGrams } from "@/domain/grams";
 import { GramTiles } from "@/components/gram-tiles";
 import { formatDate, formatInt } from "@/lib/format";
-import { Badge, EmptyState, LinkButton, PageHeader, Panel, Skeleton } from "@/components/ui";
+import { Badge, EmptyState, LinkButton, PageHeader, Panel, Skeleton, StatTile } from "@/components/ui";
 
 export default function InicioPage() {
   return (
@@ -26,6 +27,7 @@ export default function InicioPage() {
             <LinkButton href="/mano-de-obra/recepciones/nueva" variant="secondary">Nueva recepción</LinkButton>
             <LinkButton href="/mano-de-obra/pedidos/nuevo" variant="secondary">Nuevo pedido</LinkButton>
             <LinkButton href="/mano-de-obra/entregas/nueva" variant="secondary">Nueva entrega</LinkButton>
+            <LinkButton href="/mayoristas/ventas/nueva" variant="secondary">Nueva venta</LinkButton>
           </>
         }
       />
@@ -38,13 +40,14 @@ export default function InicioPage() {
 
 async function Indicadores() {
   await connection();
-  const [s, recientes, accounts, receipts, deliveries, reservedMap] = await Promise.all([
+  const [s, recientes, accounts, receipts, deliveries, reservedMap, cartera] = await Promise.all([
     clientStats(),
     recentClients(5),
     gramAccounts(),
     listReceipts({ status: "CONFIRMADA" }),
     listDeliveries({ status: "CONFIRMADA" }),
     reservedByClient(),
+    receivables(),
   ]);
   const reserved = [...reservedMap.values()].reduce((x, y) => x.add(y), new Decimal(0));
   const entregas = deliveries.slice(0, 5);
@@ -77,6 +80,16 @@ async function Indicadores() {
               {total.provisional && <span className="text-aviso-texto"> · Simulación con regla provisional (× 1,38)</span>}
             </p>
           </Panel>
+      <Panel title="Cartera mayorista (COP)" actions={<span className="text-[13px] text-texto-2">Pesos, nunca se suman a los gramos</span>}>
+        <div className="grid grid-cols-1 gap-px bg-borde sm:grid-cols-3">
+          <StatTile label="Vendido" value={formatCOP(cartera.totals.sold)} hint={`${cartera.totals.sales} ventas activas`} />
+          <StatTile label="Abonado" value={formatCOP(cartera.totals.paid)} />
+          <StatTile label="Saldo por cobrar" value={formatCOP(cartera.totals.balance)} dark />
+        </div>
+        <p className="border-t border-borde px-5 py-3 text-[13px]">
+          <Link href="/mayoristas" className="text-oro-profundo hover:underline">Ver cartera por cliente</Link>
+        </p>
+      </Panel>
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[3_1_420px] flex-col gap-6">
           <Panel title="Recepciones recientes" actions={<Link href="/mano-de-obra/recepciones" className="text-sm text-oro-profundo hover:underline">Ver todas</Link>}>
@@ -141,7 +154,6 @@ async function Indicadores() {
           )}
         </Panel>
       </div>
-      <p className="text-[13px] text-texto-2">Los saldos mayoristas en COP tendrán su propia sección (Fase 5) y nunca se suman a los gramos.</p>
     </>
   );
 }

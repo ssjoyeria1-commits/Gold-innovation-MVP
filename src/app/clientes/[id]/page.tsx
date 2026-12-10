@@ -20,6 +20,9 @@ import { listDocuments } from "@/server/documents";
 import { formatCOP, ORDER_STATUS, type OrderStatus } from "@/domain/deliveries";
 import { orderTone } from "@/app/mano-de-obra/pedidos/status";
 import { DELIVERY_STATUS, deliveryTone, type DeliveryStatus } from "@/app/mano-de-obra/entregas/status";
+import { listSales, receivables } from "@/server/wholesale";
+import { SalesTable } from "@/app/mayoristas/sales-table";
+import { StatTile } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Ficha de cliente" };
 
@@ -30,6 +33,7 @@ const TABS = [
   { id: "pedidos", label: "Pedidos" },
   { id: "entregas", label: "Entregas" },
   { id: "documentos", label: "Documentos" },
+  { id: "ventas", label: "Ventas (COP)" },
   { id: "historial", label: "Historial" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -61,6 +65,8 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
     reservedByClient(id),
     tab === "documentos" ? listDocuments({ clientId: id }) : Promise.resolve([]),
   ]);
+  const [wholesale, sales] = await Promise.all([receivables(id), tab === "ventas" ? listSales({ clientId: id }) : Promise.resolve([])]);
+  const cartera = wholesale.rows[0];
   const reserved = reservedMap.get(id) ?? 0;
   const account = accounts.get(id);
   const line = c.businessLine as BusinessLine;
@@ -154,8 +160,25 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
               </Panel>
             )}
             {hasWholesale && (
-              <Panel title="Cuenta mayorista (COP)">
-                <EmptyState title="Sin ventas">Las ventas, pagos y saldo por cobrar se registran desde la Fase 5. Se llevan aparte de los gramos.</EmptyState>
+              <Panel
+                title="Cuenta mayorista (COP)"
+                actions={!archived && <LinkButton href={`/mayoristas/ventas/nueva?cliente=${c.id}`} className="min-h-9">Nueva venta</LinkButton>}
+              >
+                {cartera ? (
+                  <>
+                    <div className="grid grid-cols-1 gap-px bg-borde sm:grid-cols-3">
+                      <StatTile label="Vendido" value={formatCOP(cartera.sold)} />
+                      <StatTile label="Abonado" value={formatCOP(cartera.paid)} />
+                      <StatTile label="Por cobrar" value={formatCOP(cartera.balance)} dark />
+                    </div>
+                    <p className="border-t border-borde px-5 py-3 text-[13px]">
+                      <Link href={`/clientes/${c.id}?tab=ventas`} className="text-oro-profundo hover:underline">Ver ventas</Link>
+                      <span className="text-texto-2"> · En pesos, aparte de los gramos</span>
+                    </p>
+                  </>
+                ) : (
+                  <EmptyState title="Sin ventas">Las ventas y abonos de este cliente se llevan en pesos, aparte de los gramos.</EmptyState>
+                )}
               </Panel>
             )}
             <Panel title="Estado del cliente">
@@ -344,6 +367,19 @@ async function Ficha({ params, searchParams }: { params: Promise<{ id: string }>
                 </li>
               ))}
             </ul>
+          )}
+        </Panel>
+      )}
+
+      {tab === "ventas" && (
+        <Panel
+          title="Ventas mayoristas"
+          actions={hasWholesale && !archived && <LinkButton href={`/mayoristas/ventas/nueva?cliente=${c.id}`} className="min-h-9">Nueva venta</LinkButton>}
+        >
+          {sales.length === 0 ? (
+            <EmptyState title="Sin ventas">{hasWholesale ? "Las ventas por pieza, sus abonos y el saldo por cobrar aparecerán aquí." : "Este cliente es solo de mano de obra. Cambie su línea a «Ambas» para venderle."}</EmptyState>
+          ) : (
+            <SalesTable rows={sales} showClient={false} />
           )}
         </Panel>
       )}

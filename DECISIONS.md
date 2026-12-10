@@ -24,6 +24,10 @@ Registro de decisiones aprobadas por el responsable (Simon Gonzalez). Las hipót
 | D-18 | 09/12/2026 | Pedidos (PE-000001): etapa manual (pendiente, en producción, listo); el estado pasa solo a entregado parcial o entregado según las piezas entregadas. Reservado = peso estimado de lo que falta por entregar en pedidos abiertos; disponible = saldo − reservado. Reservar no descuenta el saldo. Solo se cancela un pedido sin piezas entregadas. | Técnica |
 | D-19 | 09/12/2026 | Comprobante de entrega no fiscal (CE-000001), uno por entrega, emitido en la misma transacción que la confirma. Guarda una copia inmutable (snapshot JSON con huella sha256) de empresa, cliente, piezas, pedidos, saldos y mano de obra: reimprimir, descargar o compartir reproduce el mismo documento y no cambia el saldo. Si la entrega se revierte, el comprobante se conserva y se marca "Entrega revertida". Datos de Gold Innovation: "Pendiente de confirmar". | Técnica |
 | D-20 | 09/12/2026 | PDF generado en el servidor con pdfkit (A4 o carta). WhatsApp por enlace wa.me con texto prellenado (no adjunta archivos); donde el navegador lo permite, "Compartir PDF" usa Web Share con el archivo. Nunca se muestra un envío como exitoso. Cada impresión, descarga y envío queda en el historial del documento. | Técnica |
+| D-21 | 10/12/2026 | Línea mayorista totalmente separada de los gramos: productos, ventas, abonos y despachos viven en tablas propias y ninguna operación escribe en el libro de gramos. Un cliente "Ambas" tiene dos cuentas independientes. No se aplica el 38 %. | Aprobada (Fase 5) |
+| D-22 | 10/12/2026 | Venta mayorista por pieza en COP enteros, sin IVA ni descuentos automáticos. El precio se toma del catálogo y puede ajustarse al acordado; la venta guarda precio de catálogo y acordado, así que editar el catálogo no cambia ventas anteriores. | Provisional |
+| D-23 | 10/12/2026 | Saldo por cobrar = total − abonos vigentes, siempre calculado. Un abono no puede superar el saldo (sin saldos a favor ni anticipos). Abonos y despachos no se borran: se anulan o revierten con motivo. Una venta solo se anula sin abonos ni despachos vigentes. | Provisional |
+| D-24 | 10/12/2026 | Despacho independiente del pago: se pueden despachar piezas aunque falte por cobrar, porque la política de crédito no está definida. Sobredespacho bloqueado por línea. | Provisional, por confirmar con Gold |
 
 ## Regla de trabajo
 
@@ -38,6 +42,6 @@ Antes de iniciar cada fase, se explica a Simon qué se hará y se espera su auto
 5. ¿Qué documento fiscal corresponde al cobro de mano de obra y aplica IVA? ¿Cuáles son las categorías y tarifas por gramo?
 6. Precisión de las balanzas (0,01 g o 0,001 g).
 7. Usuarios y permisos.
-8. Modalidad comercial mayorista (por pieza, por gramo, crédito, consignación, IVA).
+8. Modalidad comercial mayorista: hoy por pieza en COP sin IVA (D-22). Falta confirmar si se vende por gramo, plazos de crédito, consignación, IVA y si se puede despachar antes de pagar (D-24).
 9. Datos comerciales para el comprobante: razón social, NIT, dirección, teléfono, formato de papel.
 10. ¿Se pesa cada pieza por separado o el grupo de piezas iguales?

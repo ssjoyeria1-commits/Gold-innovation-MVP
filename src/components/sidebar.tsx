@@ -6,8 +6,14 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef } from "react";
 import { NAV } from "./nav-items";
 
-function isActive(pathname: string, href: string) {
+function matches(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}
+
+/** La entrada más específica gana: en /mayoristas/ventas se marca «Ventas», no «Cartera». */
+function activeHref(pathname: string) {
+  const hrefs = NAV.flatMap((g) => g.items.map((i) => i.href)).filter((h) => matches(pathname, h));
+  return hrefs.sort((a, b) => b.length - a.length)[0];
 }
 
 function Brand() {
@@ -46,6 +52,7 @@ function ActiveNavList() {
 }
 
 function NavItems({ pathname }: { pathname: string }) {
+  const current = activeHref(pathname);
   return (
     <ul className="flex flex-col gap-0.5">
       {NAV.map((group, gi) => (
@@ -53,7 +60,7 @@ function NavItems({ pathname }: { pathname: string }) {
           {group.label && <p className="px-3 pb-1 text-xs text-[#8a8378]">{group.label}</p>}
           <ul className="flex flex-col gap-0.5">
             {group.items.map((item) => {
-              const active = isActive(pathname, item.href);
+              const active = item.href === current;
               return (
                 <li key={item.href}>
                   <Link

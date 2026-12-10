@@ -2,6 +2,12 @@ import { db } from "@/lib/db";
 
 /** Vacía la base de pruebas en orden de dependencias. */
 export async function resetDb() {
+  await db.wholesaleDispatchItem.deleteMany();
+  await db.wholesaleDispatch.deleteMany();
+  await db.wholesalePayment.deleteMany();
+  await db.wholesaleSaleItem.deleteMany();
+  await db.wholesaleSale.deleteMany();
+  await db.product.deleteMany();
   await db.gramLedger.deleteMany({ where: { reversesId: { not: null } } });
   await db.gramLedger.deleteMany();
   await db.deliveryDocument.deleteMany();
