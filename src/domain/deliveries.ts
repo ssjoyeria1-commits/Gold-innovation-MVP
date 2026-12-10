@@ -33,6 +33,7 @@ export interface RawDeliveryLine {
   weighMode: string;
   grams: string; // por pieza o total, según weighMode
   manualRate?: string | null; // COP por gramo, solo fuera del rango de la tabla
+  prepId?: string | null; // separación de la que sale la línea (entrega desde lo preparado)
 }
 
 export interface RateInfo {

@@ -13,6 +13,7 @@ export async function resetDb() {
   await db.deliveryDocument.deleteMany();
   await db.deliveryItem.deleteMany();
   await db.delivery.deleteMany();
+  await db.orderItemPrep.deleteMany();
   await db.orderItem.deleteMany();
   await db.order.deleteMany();
   await db.laborRate.deleteMany();

@@ -147,7 +147,8 @@ export async function setOrderStage(id: string, stage: string, userId: string | 
   return db.$transaction(async (tx) => {
     const o = await tx.order.findUniqueOrThrow({ where: { id } });
     if (o.cancelledAt) throw new OrderError("El pedido está cancelado");
-    await tx.order.update({ where: { id }, data: { stage } });
+    // Un cambio manual de etapa manda sobre el «Listo» automático del alistamiento.
+    await tx.order.update({ where: { id }, data: { stage, stageBeforeReady: null } });
     await recomputeOrderStatuses(tx, [id]);
     await tx.auditLog.create({ data: { entity: "Order", entityId: id, action: "EDITAR", userId, detail: JSON.stringify({ etapa: stage }) } });
     return tx.order.findUniqueOrThrow({ where: { id } });

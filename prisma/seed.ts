@@ -86,6 +86,10 @@ async function main() {
     { key: "seed-rc-3", idNumber: "1000000005", date: "2026-12-06", lines: [
       { description: "Anillos 14k", grossGrams: "12,4", fineness: "14", unit: "QUILATES" },
     ] },
+    // Segunda recepción de Santa Fe: cubre sus pedidos abiertos (incluido el que ya está separado).
+    { key: "seed-rc-4", idNumber: "900000003-3", date: "2026-12-08", lines: [
+      { description: "Lingote", grossGrams: "60", fineness: "1000", unit: "MILESIMAS" },
+    ] },
   ];
   const rule = { factor: "1.38", version: 1 };
   for (const d of demoReceipts) {
@@ -137,6 +141,41 @@ async function main() {
         ] },
       },
     });
+  }
+
+  // Alistamiento («Por preparar»): TP-030 y AN-214 se le deben a dos clientes (el pedido más antiguo primero),
+  // y un pedido de Santa Fe ya tiene todo separado (85,4 g, dentro del rango de la tabla) para avisar y entregar.
+  const maria = await db.client.findUnique({ where: { idNumber: "1000000005" } });
+  const operador = await db.user.findUnique({ where: { email: "operador@demo.local" } });
+  await db.order.updateMany({ where: { idempotencyKey: "seed-pe-1" }, data: { createdAt: new Date("2026-12-02T15:00:00Z") } });
+  if (maria && !(await db.order.findUnique({ where: { idempotencyKey: "seed-pe-2" } }))) {
+    await db.order.create({
+      data: {
+        number: orderNumber((await db.order.count()) + 1), clientId: maria.id, createdAt: new Date("2026-12-05T15:00:00Z"), notes: "Datos de ejemplo", idempotencyKey: "seed-pe-2",
+        items: { create: [
+          { line: 1, categoryId: cats["Topos"].id, reference: "TP-030", description: "Topo diamantado", quantity: 4, fineness: "750", estimatedGrams: "6" },
+          { line: 2, categoryId: cats["Anillo"].id, reference: "AN-214", description: "Anillo liso 18k", quantity: 1, size: "7", fineness: "750", estimatedGrams: "3.5" },
+        ] },
+      },
+    });
+  }
+  if (santaFe && !(await db.order.findUnique({ where: { idempotencyKey: "seed-pe-3" } }))) {
+    const o = await db.order.create({
+      data: {
+        number: orderNumber((await db.order.count()) + 1), clientId: santaFe.id, createdAt: new Date("2026-12-07T15:00:00Z"), stage: "LISTO", status: "LISTO", stageBeforeReady: "EN_PRODUCCION",
+        notes: "Datos de ejemplo", idempotencyKey: "seed-pe-3",
+        items: { create: [
+          { line: 1, categoryId: cats["Candongas"].id, reference: "CD-12", description: "Candonga mediana", quantity: 6, fineness: "750", estimatedGrams: "45" },
+          { line: 2, categoryId: cats["Gucci y rústica"].id, reference: "GR-45", description: "Cadena Gucci 45 cm", quantity: 4, fineness: "750", estimatedGrams: "40" },
+        ] },
+      },
+      include: { items: { orderBy: { line: "asc" } } },
+    });
+    const [cd, gr] = o.items;
+    for (const [it, qty, grams, key] of [[cd, 6, "44.8", "seed-prep-1"], [gr, 4, "40.6", "seed-prep-2"]] as const) {
+      const p = await db.orderItemPrep.create({ data: { orderItemId: it.id, quantity: qty, grams, preparedById: operador?.id ?? admin.id, preparedAt: new Date("2026-12-09T16:30:00Z"), idempotencyKey: key } });
+      await db.auditLog.create({ data: { entity: "Order", entityId: o.id, action: "SEPARAR", userId: operador?.id ?? admin.id, createdAt: p.preparedAt, detail: JSON.stringify({ prepId: p.id, linea: it.line, piezas: qty, gramos: grams }) } });
+    }
   }
 
   // Entrega de ejemplo dentro del rango de la tabla (Taller Esmeralda: 89,7 g pendientes → entrega 85 g).

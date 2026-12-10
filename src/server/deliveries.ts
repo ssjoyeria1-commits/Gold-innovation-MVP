@@ -7,8 +7,10 @@ import { computeDelivery, deliveryNumber, type DeliveryContext, type RawDelivery
 import { receiptDate } from "@/domain/receipts";
 import { ledgerBalance } from "./ledger";
 import { currentRates } from "./labor";
-import { pendingOrderItems, recomputeOrderStatuses } from "./orders";
+import { pendingOrderItems } from "./orders";
 import { issueDocumentInTx } from "./documents";
+import { consumePreps, orderPrep, PrepError, restorePreps, syncReady } from "./prep";
+import { prepChanges, prepLabel, type DeliveringLine, type PrepChange } from "@/domain/prep";
 
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 const fix = (d: Decimal) => d.toDecimalPlaces(STORED_DECIMALS, Decimal.ROUND_HALF_UP).toString();
@@ -32,6 +34,9 @@ export interface DeliveryInput {
   notes?: string | null;
   lines: RawDeliveryLine[];
   idempotencyKey?: string | null;
+  /** Entrega hecha desde lo preparado de un pedido, con las diferencias aprobadas. */
+  fromOrderId?: string | null;
+  prepChanges?: PrepChange[];
 }
 
 const headerSchema = z.object({
@@ -96,6 +101,8 @@ export async function confirmDelivery(input: DeliveryInput) {
           balanceBefore: fix(r.balanceBefore),
           balanceAfter: fix(r.balanceAfter),
           rateInRange: !r.outOfRange,
+          fromOrderId: input.fromOrderId || null,
+          prepChanges: input.fromOrderId ? JSON.stringify(input.prepChanges ?? []) : null,
           idempotencyKey: input.idempotencyKey || null,
           items: {
             create: r.computed.map((l) => ({
@@ -129,10 +136,17 @@ export async function confirmDelivery(input: DeliveryInput) {
           userId: header.responsibleId,
         },
       });
-      const orderIds = r.computed.filter((l) => l.orderItemId).map((l) => l.orderItemId!);
-      if (orderIds.length) {
-        const items = await tx.orderItem.findMany({ where: { id: { in: orderIds } }, select: { orderId: true } });
-        await recomputeOrderStatuses(tx, items.map((i) => i.orderId));
+      // Las piezas separadas que salen en esta entrega dejan de estar separadas; el pedido recalcula Listo y su estado.
+      const touched = await consumePreps(
+        tx,
+        d.id,
+        r.computed.map((l) => ({ line: l.line, orderItemId: l.orderItemId, prepId: input.lines[l.line - 1]?.prepId || null })),
+      );
+      if (touched.length) await syncReady(tx, touched);
+      if (input.fromOrderId) {
+        await tx.auditLog.create({
+          data: { entity: "Order", entityId: input.fromOrderId, action: "ENTREGA_PREPARADO", userId: header.responsibleId, detail: JSON.stringify({ entregaId: d.id, entrega: d.number, cambios: input.prepChanges ?? [] }) },
+        });
       }
       await tx.auditLog.create({
         data: {
@@ -153,8 +167,84 @@ export async function confirmDelivery(input: DeliveryInput) {
       const existing = await db.delivery.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
       if (existing) return existing;
     }
+    if (e instanceof PrepError) throw new DeliveryError(e.message, {}, {}, [e.message]);
     throw e;
   }
+}
+
+export interface PrepDeliveryLine extends DeliveringLine {
+  manualRate?: string | null;
+}
+
+export interface PrepDeliveryInput {
+  orderId: string;
+  deliveredAt: string;
+  responsibleId: string;
+  notes?: string | null;
+  lines: PrepDeliveryLine[];
+  /** Quien entrega aprobó las diferencias frente a lo preparado. */
+  confirmChanges: boolean;
+  idempotencyKey?: string | null;
+}
+
+/**
+ * «Entregar lo preparado»: arma la entrega con las piezas separadas del pedido (sin volver a escribirlas).
+ * Si hay diferencias (peso, cantidad, piezas quitadas o agregadas) exige que se aprueben, y las guarda en la
+ * entrega y en el historial del pedido. Después sigue el camino normal: saldo, tarifa y comprobante.
+ */
+export async function confirmDeliveryFromPrep(input: PrepDeliveryInput) {
+  if (input.idempotencyKey) {
+    const existing = await db.delivery.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+    if (existing) return existing;
+  }
+  const prep = await orderPrep(input.orderId);
+  if (!prep) throw new DeliveryError("El pedido no existe");
+  if (prep.preps.length === 0) throw new DeliveryError("El pedido no tiene piezas separadas");
+  const prepared = prep.preps.map((p) => ({ prepId: p.id, orderItemId: p.orderItemId, label: prepLabel(p), quantity: p.quantity, grams: p.grams }));
+  // Las piezas agregadas se nombran desde la base (no desde el formulario), con su pedido si es otro.
+  const allItems = await db.orderItem.findMany({ where: { id: { in: input.lines.map((l) => l.orderItemId) } }, include: { category: true, order: { select: { id: true, number: true } } } });
+  const itemById = new Map(allItems.map((i) => [i.id, i]));
+  const named = input.lines.map((l) => {
+    const it = itemById.get(l.orderItemId);
+    if (l.prepId || !it) return l;
+    const base = prepLabel({ line: it.line, categoryName: it.category.name, reference: it.reference });
+    return { ...l, label: it.order.id === input.orderId ? base : `${base}, pedido ${it.order.number}` };
+  });
+  const changes = prepChanges(prepared, named);
+  if (changes.length && !input.confirmChanges) {
+    throw new DeliveryError(`Hay ${changes.length} ${changes.length === 1 ? "cambio" : "cambios"} frente a lo preparado: revíselos y confírmelos`, { confirmChanges: "Confirme los cambios" });
+  }
+  const known = new Set(prep.preps.map((p) => p.id));
+  if (input.lines.some((l) => l.prepId && !known.has(l.prepId))) throw new DeliveryError("Una pieza separada cambió mientras se entregaba. Vuelva a abrir la entrega.");
+  const kept = input.lines.filter((l) => !l.excluded);
+  if (kept.length === 0) throw new DeliveryError("No hay piezas para entregar", {}, {}, ["No hay piezas para entregar"]);
+  const byId = itemById;
+  const lines: RawDeliveryLine[] = kept.map((l) => {
+    const it = byId.get(l.orderItemId);
+    return {
+      categoryId: it?.categoryId ?? "",
+      orderItemId: l.orderItemId,
+      reference: it?.reference ?? "",
+      description: it?.description ?? "",
+      fineness: it?.fineness ?? "",
+      quantity: l.quantity,
+      weighMode: "TOTAL",
+      grams: l.grams,
+      manualRate: l.manualRate ?? "",
+      prepId: l.prepId || null,
+    };
+  });
+  const describedNotes = [input.notes?.trim(), `Entregado desde lo preparado del pedido ${prep.order.number}${changes.length ? ` con ${changes.length} ${changes.length === 1 ? "cambio aprobado" : "cambios aprobados"}` : ""}.`].filter(Boolean).join(" ");
+  return confirmDelivery({
+    clientId: prep.order.clientId,
+    deliveredAt: input.deliveredAt,
+    responsibleId: input.responsibleId,
+    notes: describedNotes,
+    lines,
+    idempotencyKey: input.idempotencyKey,
+    fromOrderId: input.orderId,
+    prepChanges: changes,
+  });
 }
 
 /** Reversión autorizada: no borra la entrega; devuelve los gramos al saldo con un movimiento REVERSION. */
@@ -183,7 +273,8 @@ export async function reverseDelivery(id: string, reason: string, userId: string
     });
     const updated = await tx.delivery.update({ where: { id }, data: { status: "REVERTIDA", reversedAt: new Date(), reversalReason: motivo } });
     const orderIds = d.items.filter((i) => i.orderItem).map((i) => i.orderItem!.orderId);
-    if (orderIds.length) await recomputeOrderStatuses(tx, orderIds);
+    const restored = await restorePreps(tx, id);
+    if (orderIds.length || restored.length) await syncReady(tx, [...orderIds, ...restored]);
     await tx.auditLog.create({ data: { entity: "Delivery", entityId: id, action: "REVERTIR", userId, detail: JSON.stringify({ motivo }) } });
     return updated;
   });

@@ -57,6 +57,7 @@ model User {
   sales          WholesaleSale[]     @relation("SaleResponsible")
   payments       WholesalePayment[]  @relation("PaymentResponsible")
   dispatches     WholesaleDispatch[] @relation("DispatchResponsible")
+  preps          OrderItemPrep[]     @relation("PrepBy")
 }
 
 /// Configuración versionada: un cambio crea una versión nueva, nunca edita la anterior.
@@ -204,6 +205,9 @@ model Order {
   idempotencyKey String? @unique
   cancelledAt  DateTime?
   cancelReason String?
+  stageBeforeReady String? // etapa que tenía antes de pasar sola a LISTO por quedar todo separado
+  notifiedAt   DateTime? // último aviso abierto en WhatsApp
+  notifiedPrepIds String? // JSON: separaciones incluidas en ese aviso
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   items        OrderItem[]
@@ -226,6 +230,7 @@ model OrderItem {
   estimatedGrams Decimal // peso estimado total de la línea
   notes          String?
   deliveryItems  DeliveryItem[]
+  preps          OrderItemPrep[]
 
   @@unique([orderId, line])
 }
@@ -247,6 +252,8 @@ model Delivery {
   balanceBefore  Decimal
   balanceAfter   Decimal
   rateInRange    Boolean // true si la tabla de tarifas aplicó (80 a 150 g)
+  fromOrderId    String? // entrega hecha desde lo preparado de este pedido
+  prepChanges    String? // JSON: diferencias aprobadas entre lo preparado y lo entregado
   idempotencyKey String?   @unique
   reversedAt     DateTime?
   reversalReason String?
@@ -279,6 +286,7 @@ model DeliveryItem {
   laborAmount  Decimal // COP
   orderItem    OrderItem?    @relation(fields: [orderItemId], references: [id])
   orderItemId  String?
+  preps        OrderItemPrep[]
 
   @@unique([deliveryId, line])
 }
@@ -410,4 +418,25 @@ model WholesaleDispatchItem {
   saleItem   WholesaleSaleItem @relation(fields: [saleItemId], references: [id])
   saleItemId String
   quantity   Int
+}
+
+/// Piezas de un ítem de pedido separadas (alistadas) al llegar del taller. No mueve el saldo en gramos:
+/// solo la entrega lo descuenta. SEPARADA → ENTREGADA (al entregar) o QUITADA (error u otro cliente).
+model OrderItemPrep {
+  id             String        @id @default(cuid())
+  orderItem      OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  orderItemId    String
+  quantity       Int
+  grams          Decimal // peso real de las piezas separadas (total)
+  status         String        @default("SEPARADA") // SEPARADA | ENTREGADA | QUITADA
+  preparedAt     DateTime      @default(now())
+  preparedBy     User?         @relation("PrepBy", fields: [preparedById], references: [id])
+  preparedById   String?
+  removedAt      DateTime?
+  removedReason  String?
+  deliveryItem   DeliveryItem? @relation(fields: [deliveryItemId], references: [id])
+  deliveryItemId String?
+  idempotencyKey String?       @unique
+
+  @@index([orderItemId, status])
 }

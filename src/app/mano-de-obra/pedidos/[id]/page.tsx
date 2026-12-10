@@ -6,6 +6,11 @@ import { connection } from "next/server";
 import { formatGrams } from "@/domain/grams";
 import { ORDER_STAGES, ORDER_STATUS, type OrderStatus } from "@/domain/deliveries";
 import { getOrder } from "@/server/orders";
+import { orderPrep, orderPrepHistory } from "@/server/prep";
+import { describeChange, groupLines, noticeOutdated, noticeText, type PrepChange } from "@/domain/prep";
+import { waPhone, whatsappLink } from "@/domain/documents";
+import { formatDateTime } from "@/lib/format";
+import { NoticeButton, UnprepareButton } from "./prep-panel";
 import { userOptions } from "@/server/options";
 import { formatDate } from "@/lib/format";
 import { Badge, btn, DataRow, LinkButton, Notice, PageHeader, Panel, Skeleton, StatTile } from "@/components/ui";
@@ -28,7 +33,7 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const o = await getOrder(id);
   if (!o) notFound();
-  const users = await userOptions();
+  const [users, prep, history] = await Promise.all([userOptions(), orderPrep(id), orderPrepHistory(id)]);
   const status = o.status as OrderStatus;
   const closed = status === "CANCELADO" || status === "ENTREGADO";
   const pieces = o.items.reduce((s, i) => s + i.quantity, 0);
@@ -60,6 +65,8 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
         <StatTile label="Reservado del saldo" value={formatGrams(o.reserved)} dark hint="Estimado de lo que falta por entregar" />
       </section>
 
+      {prep && (!closed || prep.preps.length > 0) && <Alistamiento orderId={id} prep={prep} history={history} users={users} />}
+
       {!closed && (
         <Panel title="Etapa de producción">
           <form action={setStageAction.bind(null, id)} className="flex flex-wrap gap-2 p-5">
@@ -68,7 +75,7 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
                 {ORDER_STATUS[s]}
               </button>
             ))}
-            <p className="basis-full text-[13px] text-texto-2">La etapa es manual. Al entregar piezas, el estado pasa solo a «Entregado parcialmente» o «Entregado».</p>
+            <p className="basis-full text-[13px] text-texto-2">La etapa es manual. Pasa sola a «Listo» cuando todo lo pendiente queda separado, y al entregar a «Entregado parcialmente» o «Entregado».</p>
           </form>
         </Panel>
       )}
@@ -134,5 +141,104 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
         )}
       </Panel>
     </>
+  );
+}
+
+const HISTORY_LABEL: Record<string, string> = {
+  SEPARAR: "Separó",
+  QUITAR_SEPARACION: "Quitó separación",
+  AVISO_WHATSAPP: "Aviso abierto en WhatsApp",
+  ENTREGA_PREPARADO: "Entregó lo preparado",
+};
+
+type Prep = NonNullable<Awaited<ReturnType<typeof orderPrep>>>;
+type History = Awaited<ReturnType<typeof orderPrepHistory>>;
+
+function historyDetail(action: string, raw: string | null, lines: Map<number, string>) {
+  const d = raw ? JSON.parse(raw) : {};
+  const g = (v: string) => formatGrams(v);
+  if (action === "SEPARAR" || action === "QUITAR_SEPARACION") {
+    return `${lines.get(d.linea) ?? `línea ${d.linea}`}: ${d.piezas} ${d.piezas === 1 ? "pieza" : "piezas"}, ${g(d.gramos)}${d.motivo ? ` · ${d.motivo}` : ""}`;
+  }
+  if (action === "AVISO_WHATSAPP") return `${d.piezas} ${d.piezas === 1 ? "pieza" : "piezas"}, ${g(d.gramos)}. El panel no sabe si se envió.`;
+  if (action === "ENTREGA_PREPARADO") {
+    const cs: PrepChange[] = d.cambios ?? [];
+    return cs.length ? `${d.entrega} con ${cs.length} ${cs.length === 1 ? "cambio" : "cambios"}: ${cs.map((c) => describeChange(c, g)).join("; ")}` : `${d.entrega}, sin cambios`;
+  }
+  return "";
+}
+
+function Alistamiento({ orderId, prep, history, users }: { orderId: string; prep: Prep; history: History; users: { id: string; label: string }[] }) {
+  const { order, preps, readiness: r } = prep;
+  const lines = groupLines(preps.map((p) => ({ key: p.orderItemId, quantity: p.quantity, categoryName: p.categoryName, reference: p.reference, description: p.description, grams: p.grams })));
+  const text = noticeText(order.client.name, order.number, lines, (v) => formatGrams(v));
+  const outdated = noticeOutdated(prep.notified, preps.map((p) => p.id));
+  const lineNames = new Map(prep.items.map((i) => [i.line, `${i.category.name}${i.reference ? ` ${i.reference}` : ""}`]));
+  return (
+    <section id="alistamiento" className="scroll-mt-6">
+      <Panel
+        title="Alistamiento"
+        actions={
+          r.ready ? <Badge tone="oro">Listo para entregar</Badge> : r.prepared > 0 ? <Badge tone="aviso">Faltan {r.missing} por separar</Badge> : <Badge tone="neutro">Sin piezas separadas</Badge>
+        }
+      >
+        {preps.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-texto-2">Cuando llegue la mercancía del taller, separe las piezas desde «Por preparar» con su peso real.</p>
+        ) : (
+          <ul className="divide-y divide-borde-suave">
+            {preps.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{p.categoryName}{p.reference && <span className="whitespace-nowrap"> {p.reference}</span>}</span>
+                  <span className="block text-texto-2 tabular-nums">{p.quantity} {p.quantity === 1 ? "pieza" : "piezas"} · {formatGrams(p.grams)} · {p.preparedBy ?? "—"} · {formatDateTime(p.preparedAt)}</span>
+                </span>
+                <UnprepareButton prepId={p.id} orderId={orderId} users={users} />
+              </li>
+            ))}
+            <li className="cifra flex justify-between px-5 py-2.5 text-sm font-semibold">
+              <span>Total separado</span>
+              <span>{r.prepared} {r.prepared === 1 ? "pieza" : "piezas"} · {formatGrams(prep.grams)}</span>
+            </li>
+          </ul>
+        )}
+        {order.notifiedAt && (
+          <div className="px-5 pb-1">
+            {outdated ? (
+              <Notice tone="aviso" title="Se avisó con otras piezas.">El {formatDateTime(order.notifiedAt)} se abrió el aviso con piezas que ya cambiaron. Avise de nuevo para no confundir al cliente.</Notice>
+            ) : (
+              <p className="text-[13px] text-texto-2">Aviso abierto en WhatsApp el {formatDateTime(order.notifiedAt)}.</p>
+            )}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 border-t border-borde p-5">
+          <LinkButton href={`/mano-de-obra/pedidos/preparar?q=${encodeURIComponent(order.number)}`} variant="secondary">Separar piezas</LinkButton>
+          {preps.length > 0 && <LinkButton href={`/mano-de-obra/pedidos/${orderId}/alistamiento`} variant="secondary">Hoja de alistamiento</LinkButton>}
+          {r.ready && (
+            <NoticeButton orderId={orderId} href={whatsappLink(order.client.phone, text)} users={users} hasPhone={!!waPhone(order.client.phone)} clientId={order.clientId} primary={!order.notifiedAt || outdated} />
+          )}
+          {preps.length > 0 && (
+            <LinkButton href={`/mano-de-obra/pedidos/${orderId}/entregar`} variant={r.ready ? "primary" : "secondary"}>
+              Entregar lo preparado
+            </LinkButton>
+          )}
+        </div>
+        {history.length > 0 && (
+          <details className="border-t border-borde">
+            <summary className="cursor-pointer px-5 py-3 text-sm text-oro-profundo">Historial del alistamiento ({history.length})</summary>
+            <ul>
+              {history.map((h) => (
+                <li key={h.id} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 border-t border-borde-suave px-5 py-2 text-sm">
+                  <span>
+                    <span className="font-medium">{HISTORY_LABEL[h.action] ?? h.action}</span>
+                    <span className="text-texto-2"> · {historyDetail(h.action, h.detail, lineNames)}</span>
+                  </span>
+                  <span className="cifra text-texto-2">{h.user?.name ?? "—"} · {formatDateTime(h.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Panel>
+    </section>
   );
 }

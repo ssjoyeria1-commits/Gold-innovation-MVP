@@ -108,6 +108,20 @@ Pruebas ejecutadas (10/12/2026):
 
 Criterio de salida de la Fase 6: cumplido.
 
+## Mejora «Por preparar» (terminada el 10/12/2026, aprobada por Simon antes de la Fase 7)
+
+Implementado:
+- Modelo `OrderItemPrep` (separaciones con peso real) y campos en `Order` (etapa antes de Listo, último aviso) y `Delivery` (pedido de origen y cambios aprobados). Migración `alistamiento`.
+- Reglas puras `src/domain/prep.ts`: búsqueda, validación, Listo automático, diferencias entre lo preparado y lo entregado, mensaje de aviso.
+- `src/server/prep.ts`: cola por antigüedad, separar, quitar, aviso, historial; consumo y restauración de separaciones al entregar o revertir. `confirmDeliveryFromPrep` en `src/server/deliveries.ts`.
+- Pantallas: Pedidos › Por preparar (celular primero: buscador, categorías, Separar con peso, quién alista); panel Alistamiento en el pedido (lo separado, Avisar al cliente, Hoja, Entregar lo preparado, historial); hoja de alistamiento imprimible; entrega desde lo preparado con cambios señalados; aviso en la entrega.
+- Semilla: PE-000002 (María Fernanda) comparte TP-030 y AN-214 con PE-000001; PE-000003 de Santa Fe todo separado (85,4 g). Segunda recepción de Santa Fe para cubrir sus pedidos.
+
+Pruebas ejecutadas (10/12/2026):
+- `npm test`: 115 pruebas pasan, 10 nuevas (reglas de alistamiento y flujo completo con base de datos).
+- `npm run test:e2e`: 35 recorridos pasan, 5 nuevos (búsqueda por antigüedad, separar y quitar, aviso y hoja, entrega sin cambios con comprobante, entrega con cambios aprobados, celular sin desbordes).
+- `npm run typecheck`, `npx eslint .`, `npm run build`: sin errores.
+
 ## Fase 7 propuesta: preparación de la demostración
 
 Revisión de diseño, estados vacíos, errores, accesibilidad y responsive en todas las pantallas; botón explícito para reiniciar la demo (solo con datos de demostración, nunca datos reales); semilla y guion comercial completo; README con instalación, ejecución y reinicio; ejecución de toda la suite y recorrido completo del guion.

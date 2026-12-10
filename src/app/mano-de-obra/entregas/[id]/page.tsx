@@ -8,6 +8,7 @@ import { formatCOP, WEIGH_MODES, type WeighMode } from "@/domain/deliveries";
 import { deliveryLedger, getDelivery } from "@/server/deliveries";
 import { userOptions } from "@/server/options";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { describeChange, type PrepChange } from "@/domain/prep";
 import { Badge, btn, DataRow, LinkButton, Notice, PageHeader, Panel, Skeleton, StatTile } from "@/components/ui";
 import { ReasonForm } from "@/components/reason-form";
 import { reverseDeliveryAction } from "../actions";
@@ -65,6 +66,7 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
           {d.document && <> Se emitió el comprobante <Link href={`/documentos/${d.document.id}`} className="font-semibold underline">{d.document.number}</Link>.</>}
         </Notice>
       )}
+      {d.fromOrderId && <FromPrep orderId={d.fromOrderId} raw={d.prepChanges} />}
       {sp.revertida && <Notice tone="exito">Entrega revertida. Los gramos volvieron al saldo del cliente.</Notice>}
       {reverted && <Notice tone="error" title={`Revertida el ${formatDate(d.reversedAt!)}.`}>Motivo: {d.reversalReason}</Notice>}
       {!d.rateInRange && (
@@ -164,5 +166,25 @@ async function Detalle({ params, searchParams }: { params: Promise<{ id: string 
         </Panel>
       </div>
     </>
+  );
+}
+
+/** Entrega hecha desde lo preparado: muestra las diferencias aprobadas frente a lo separado. */
+function FromPrep({ orderId, raw }: { orderId: string; raw: string | null }) {
+  const changes: PrepChange[] = raw ? JSON.parse(raw) : [];
+  return (
+    <Notice tone={changes.length ? "aviso" : "info"} title="Entregada desde lo preparado.">
+      <Link href={`/mano-de-obra/pedidos/${orderId}#alistamiento`} className="underline">Ver el alistamiento del pedido</Link>.{" "}
+      {changes.length === 0 ? (
+        "Sin cambios frente a lo separado."
+      ) : (
+        <>
+          {changes.length} {changes.length === 1 ? "cambio aprobado" : "cambios aprobados"}:
+          <ul className="mt-1 list-disc pl-5">
+            {changes.map((c, i) => <li key={i}>{describeChange(c, (v) => formatGrams(v))}</li>)}
+          </ul>
+        </>
+      )}
+    </Notice>
   );
 }

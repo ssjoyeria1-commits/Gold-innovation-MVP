@@ -21,7 +21,7 @@ const FILTERS = [
 export default function PedidosPage({ searchParams }: PageProps<"/mano-de-obra/pedidos">) {
   return (
     <>
-      <PageHeader title="Pedidos" subtitle="Piezas solicitadas por los clientes de mano de obra." actions={<LinkButton href="/mano-de-obra/pedidos/nuevo">Nuevo pedido</LinkButton>} />
+      <PageHeader title="Pedidos" subtitle="Piezas solicitadas por los clientes de mano de obra." actions={<><LinkButton href="/mano-de-obra/pedidos/preparar" variant="secondary">Por preparar</LinkButton><LinkButton href="/mano-de-obra/pedidos/nuevo">Nuevo pedido</LinkButton></>} />
       <Suspense fallback={<Panel><Skeleton rows={6} /></Panel>}>
         <Lista searchParams={searchParams as Promise<{ estado?: string }>} />
       </Suspense>
